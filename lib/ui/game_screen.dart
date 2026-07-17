@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:flame/game.dart' show GameWidget;
 import 'package:flutter/material.dart';
+import 'package:tiny3d/engine/engine_view.dart';
 
 import '../game/cube_visuals.dart' show kCubePalette;
 import '../game/settings.dart';
@@ -12,7 +12,7 @@ import 'bottom_banner.dart';
 /// ЭКРАН ИГРЫ: 3D-мир + Flutter-интерфейс поверх
 /// ============================================================================
 ///
-/// GameWidget рисует кадр движка, а весь HUD (уровень, прогресс, кнопки,
+/// Engine3DView рисует кадр движка, а весь HUD (уровень, прогресс, кнопки,
 /// экран победы) — обычные Flutter-виджеты в Stack. Связь одностороняя:
 /// игра публикует состояние через ValueNotifier'ы, интерфейс подписывается.
 class GameScreen extends StatefulWidget {
@@ -29,6 +29,13 @@ class _GameScreenState extends State<GameScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // В ландшафте фигура вписана по МЕНЬШЕЙ стороне (высоте) и стоит по центру,
+    // поэтому свободны левые/правые поля, а верх/низ фигуры — заняты. Портретные
+    // панели (Row поверху + Row понизу) при повороте выглядели почти так же, как
+    // в портрете. Поэтому в ландшафте — отдельная раскладка: вертикальные РЕЛЬСЫ
+    // управления по бокам (в пустых полях), центр фигуры полностью открыт.
+    final isLandscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
     return Scaffold(
       // Игра занимает всё пространство над рекламным баннером; баннер прижат
       // к низу (на web/desktop схлопывается в ноль, на мобиле резервирует высоту).
@@ -38,22 +45,27 @@ class _GameScreenState extends State<GameScreen> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                GameWidget(game: game),
+                Engine3DView(engine: game),
                 SafeArea(
                   bottom:
                       false, // низ отдаём баннеру, чтобы не задваивать отступ
+                  // left/right/top по умолчанию true → в ландшафте боковые вырезы
+                  // (камера/челка сбоку) не перекрывают угловые кластеры HUD.
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
+                    // В ландшафте отступы меньше — рельсы жмутся к самым краям.
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isLandscape ? 6 : 14,
+                      vertical: isLandscape ? 6 : 10,
                     ),
-                    child: Column(
-                      children: [
-                        _TopBar(game: game),
-                        const Spacer(),
-                        _BottomHud(game: game),
-                      ],
-                    ),
+                    child: isLandscape
+                        ? _LandscapeHud(game: game)
+                        : Column(
+                            children: [
+                              _TopBar(game: game),
+                              const Spacer(),
+                              _BottomHud(game: game),
+                            ],
+                          ),
                   ),
                 ),
                 _WinOverlay(game: game),
@@ -93,20 +105,7 @@ class _TopBar extends StatelessWidget {
         Expanded(
           child: Column(
             children: [
-              ValueListenableBuilder<int>(
-                valueListenable: game.level,
-                builder: (_, level, _) => _Pill(
-                  child: Text(
-                    'УРОВЕНЬ $level',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF1E4E79),
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                ),
-              ),
+              _LevelPill(game: game),
               const SizedBox(height: 8),
               _ProgressBar(game: game),
             ],
@@ -118,31 +117,149 @@ class _TopBar extends StatelessWidget {
           onTap: () => showGameSettings(context, game),
         ),
         const SizedBox(width: 10),
-        ValueListenableBuilder<int>(
-          valueListenable: game.remaining,
-          builder: (_, left, _) => _Pill(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.view_in_ar_rounded,
-                  size: 20,
-                  color: Color(0xFF1E4E79),
+        _RemainingPill(game: game),
+      ],
+    );
+  }
+}
+
+// ── Ландшафтный HUD: вертикальные боковые рельсы ─────────────────────────────
+//
+// В ландшафте фигура вписана по высоте и занимает центр, а слева/справа —
+// пустые поля. Туда и уводим всё управление вертикальными рельсами: слева —
+// рестарт/отмена/настройки, справа — зум +/− и молоток. По центру лишь узкий
+// блок «уровень + прогресс» сверху, счётчик кубиков в углу и (непопадаемая,
+// IgnorePointer) подсказка снизу. Весь вертикальный центр фигуры открыт для
+// вращения и тапов. Рельсы смещены чуть ниже центра — под большие пальцы при
+// двуручном хвате. Все элементы переиспользованы из портрета без рестайла.
+
+class _LandscapeHud extends StatelessWidget {
+  const _LandscapeHud({required this.game});
+
+  final TapAwayGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        // Верх-лево: счётчик оставшихся кубиков (он же индикатор прогресса —
+        // видно, сколько кубиков ещё на доске).
+        Align(
+          alignment: Alignment.topLeft,
+          child: _RemainingPill(game: game),
+        ),
+        // Верх-право: номер уровня. Прогресс-бар в ландшафте убран — на невысоких
+        // экранах центральный блок «уровень + прогресс» налезал на верх фигуры.
+        // Теперь оба угла заняты компактными пилюлями, а верх фигуры свободен.
+        Align(
+          alignment: Alignment.topRight,
+          child: _LevelPill(game: game),
+        ),
+        // Левый рельс: рестарт / отмена / настройки — в пустом левом поле.
+        Align(
+          alignment: const Alignment(-1, 0.3),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _RoundButton(
+                icon: Icons.refresh_rounded,
+                onTap: game.restartLevel,
+              ),
+              const SizedBox(height: 12),
+              ValueListenableBuilder<bool>(
+                valueListenable: game.canUndo,
+                builder: (_, can, _) => _RoundButton(
+                  icon: Icons.undo_rounded,
+                  onTap: can ? game.undo : null,
                 ),
-                const SizedBox(width: 5),
-                Text(
-                  '$left',
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF1E4E79),
-                  ),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 12),
+              _RoundButton(
+                icon: Icons.settings_rounded,
+                onTap: () => showGameSettings(context, game),
+              ),
+            ],
           ),
         ),
+        // Правый рельс: зум +/− и молоток — в пустом правом поле.
+        Align(
+          alignment: const Alignment(1, 0.3),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              _ZoomControls(game: game),
+              const SizedBox(height: 14),
+              _HammerButton(game: game),
+            ],
+          ),
+        ),
+        // Низ-центр: подсказка/баннер режима удара (IgnorePointer внутри).
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: _HintOrBanner(game: game),
+        ),
       ],
+    );
+  }
+}
+
+// ── Пилюли верхней панели (общие для портрета и ландшафта) ────────────────────
+
+class _LevelPill extends StatelessWidget {
+  const _LevelPill({required this.game});
+
+  final TapAwayGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: game.level,
+      builder: (_, level, _) => _Pill(
+        child: Text(
+          'УРОВЕНЬ $level',
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFF1E4E79),
+            letterSpacing: 1.2,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RemainingPill extends StatelessWidget {
+  const _RemainingPill({required this.game});
+
+  final TapAwayGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: game.remaining,
+      builder: (_, left, _) => _Pill(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.view_in_ar_rounded,
+              size: 20,
+              color: Color(0xFF1E4E79),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              '$left',
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF1E4E79),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

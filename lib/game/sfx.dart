@@ -1,17 +1,16 @@
-import 'package:flame_audio/flame_audio.dart';
+import 'package:audioplayers/audioplayers.dart';
 
 /// ============================================================================
 /// SFX — короткие звуковые эффекты игры
 /// ============================================================================
 ///
 /// Файлы генерируются процедурно (см. tool/gen_sfx.dart) и лежат в
-/// assets/audio/. Играем через пулы аудиоплееров ([AudioPool]): на каждый звук
-/// заводится ФИКСИРОВАННЫЙ набор переиспользуемых плееров. Это важно — иначе
-/// `FlameAudio.play` создавал бы новый `AudioPlayer` на КАЖДЫЙ вызов, а
-/// `ReleaseMode.release` его не освобождает (лишь обнуляет источник), и за
-/// сессию нативные плееры/подписки копились бы без предела (на Android с
-/// low-latency это в итоге глушит звук). Пул переиспользует плееры и сам
-/// возвращает их обратно по завершении — течь нечему.
+/// assets/audio/. Играем через `audioplayers` напрямую (без flame_audio): на
+/// каждый звук заводим ФИКСИРОВАННЫЙ набор переиспользуемых плееров и играем их
+/// по кругу. Это важно — иначе создавать новый [AudioPlayer] на КАЖДЫЙ вызов
+/// нельзя: за сессию нативные плееры/подписки копились бы без предела (на Android
+/// c low-latency это в итоге глушит звук). Пул переиспользует плееры — течь
+/// нечему.
 ///
 /// Звук — «приправа», а не логика: любые ошибки воспроизведения (например,
 /// политика автоплея в браузере до первого жеста) молча гасятся и никогда не
@@ -22,14 +21,18 @@ class Sfx {
   static bool muted = false;
   static bool _loading = false;
 
+  // Пути внутри assets/audio/. audioplayers сам добавляет префикс assets/,
+  // поэтому источник — 'audio/<файл>' (итог: assets/audio/<файл>).
   static const _pop = 'pop.wav'; // успешный вылет кубика
   static const _thud = 'thud.wav'; // путь заблокирован
   static const _hammer = 'hammer.wav'; // удар молотком
   static const _win = 'win.wav'; // уровень пройден
 
-  // Пул на каждый звук. maxPlayers — сколько одновременных наложений держим
-  // (частые pop/thud могут перекрываться при быстрых тапах; win — одиночный).
-  static final Map<String, AudioPool> _pools = {};
+  // Пул плееров на каждый звук + индекс «следующего» для игры по кругу.
+  // Размер = сколько одновременных наложений держим (частые pop/thud могут
+  // перекрываться при быстрых тапах; win — одиночный).
+  static final Map<String, List<AudioPlayer>> _pools = {};
+  static final Map<String, int> _next = {};
   static const Map<String, int> _poolSizes = {
     _pop: 4,
     _thud: 3,
@@ -37,19 +40,28 @@ class Sfx {
     _win: 1,
   };
 
-  /// Создать пулы плееров (и заодно прогреть кэш сэмплов). Идемпотентно.
+  /// Создать пулы плееров и прогреть источники. Идемпотентно.
   static Future<void> preload() async {
     if (_loading || _pools.isNotEmpty) return;
     _loading = true;
     try {
       for (final entry in _poolSizes.entries) {
-        _pools[entry.key] = await FlameAudio.createPool(
-          entry.key,
-          maxPlayers: entry.value,
-        );
+        final players = <AudioPlayer>[];
+        for (var i = 0; i < entry.value; i++) {
+          final p = AudioPlayer();
+          // low-latency: минимальная задержка старта (для частых коротких SFX).
+          // ReleaseMode.stop — не освобождать нативный плеер после проигрывания
+          // (иначе пул терял бы смысл), просто останавливать.
+          await p.setReleaseMode(ReleaseMode.stop);
+          await p.setPlayerMode(PlayerMode.lowLatency);
+          await p.setSource(AssetSource('audio/${entry.key}')); // прогрев/кэш
+          players.add(p);
+        }
+        _pools[entry.key] = players;
+        _next[entry.key] = 0;
       }
     } catch (_) {
-      // Не удалось создать пулы — играем без звука (см. _play).
+      // Не удалось поднять пулы — играем без звука (см. _play).
     } finally {
       _loading = false;
     }
@@ -63,12 +75,17 @@ class Sfx {
   static void _play(String file, double volume) {
     if (muted) return;
     final pool = _pools[file];
-    if (pool == null) return; // пулы ещё не готовы — тихо пропускаем
-    // Fire-and-forget: не ждём и гасим любые ошибки воспроизведения. Пул сам
-    // вернёт плеер в набор по окончании звука — новых плееров не создаётся.
+    if (pool == null || pool.isEmpty) return; // пулы ещё не готовы — тихо мимо
+    final i = (_next[file] ?? 0) % pool.length;
+    _next[file] = i + 1;
+    final player = pool[i];
+    // Fire-and-forget: не ждём и гасим любые ошибки. Перематываем в начало и
+    // запускаем заново — источник уже загружен (low-latency).
     () async {
       try {
-        await pool.start(volume: volume);
+        await player.setVolume(volume);
+        await player.seek(Duration.zero);
+        await player.resume();
       } catch (_) {
         // Автоплей заблокирован / кодек недоступен — просто без звука.
       }

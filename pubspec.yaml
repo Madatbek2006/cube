@@ -39,8 +39,7 @@ dependencies:
   # (его же использует проект tiny3d_engine).
   tiny3d:
     path: ../tiny3d
-  flame: ^1.35.1
-  flame_audio: ^2.11.9
+  audioplayers: ^6.1.0 # SFX (был flame_audio — снят вместе с Flame)
   vector_math: ^2.2.0
   shared_preferences: ^2.3.0
   google_mobile_ads: ^5.3.1

@@ -2,12 +2,9 @@
 import 'dart:async' show unawaited;
 import 'dart:convert' show json;
 import 'dart:math' as math;
-import 'dart:ui' show AppLifecycleState, Color, FilterQuality, Offset, Paint;
+import 'dart:ui'
+    show AppLifecycleState, Canvas, Color, FilterQuality, Offset, Paint;
 
-import 'package:flame/components.dart' show ParticleSystemComponent, Vector2;
-import 'package:flame/input.dart' show TapDetector; // легаси-миксин тапов
-import 'package:flame/particles.dart'
-    show AcceleratedParticle, ComputedParticle, Particle;
 import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
 import 'package:flutter/gestures.dart' show TapUpDetails;
 import 'package:flutter/services.dart' show HapticFeedback;
@@ -15,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tiny3d/build/material.dart';
 import 'package:tiny3d/build/scene_builder.dart' show World;
 import 'package:tiny3d/camera3d.dart';
+import 'package:tiny3d/engine/component.dart';
 import 'package:tiny3d/engine3d.dart';
 import 'package:tiny3d/math/ray3d.dart';
 import 'package:tiny3d/render/mesh.dart';
@@ -41,7 +39,7 @@ import 'sfx.dart';
 /// Движку игра отдаёт кубики через [transientObjects] (мир статики пуст),
 /// камера — свободная, орбитой вокруг центра кластера (drag уже ловит
 /// PanDetector движка, дельты приходят через [input]).
-class TapAwayGame extends Engine3D with TapDetector {
+class TapAwayGame extends Engine3D {
   TapAwayGame({this.initialLevel = 1}) : super(graphics: _puzzleGraphics());
 
   /// Яркая «конфетная» картинка: мягкий дневной свет, голубое небо-градиент.
@@ -117,7 +115,12 @@ class TapAwayGame extends Engine3D with TapDetector {
   // <1 — ближе (крупнее, удобно на больших уровнях), >1 — чуть дальше.
   static const double _minZoom = 0.5; // максимально приблизить (вдвое ближе)
   static const double _maxZoom = 1.3; // немного отдалить
-  double _zoom = 1.0;
+  double _zoom = 1.0; // текущее (анимируемое) значение — его читает камера
+  double _zoomTarget = 1.0; // цель зума; ввод пишет сюда, _zoom её догоняет
+  // Скорость догоняния: 1-exp(-rate*dt), тот же приём, что у инерции орбиты, но
+  // резче (у орбиты — 5), чтобы щипок «шёл за пальцем», оставаясь плавным.
+  static const double _zoomRate = 16.0;
+  static const double _zoomEps = 1e-3; // ближе — считаем, что доехали, и встаём
 
   // ── Dirty-рендер ───────────────────────────────────────────────────────────
   // Сцена статична бОльшую часть времени (игрок думает). Растеризуем кадр только
@@ -267,6 +270,7 @@ class TapAwayGame extends Engine3D with TapDetector {
       _yawVel = 0;
       _pitchVel = 0;
       _zoom = 1.0; // новый уровень показываем целиком
+      _zoomTarget = 1.0; // и цель — чтобы не анимировать зум с прошлого уровня
     }
     _forceRender = true; // новая фигура — обязательно перерисовать кадр
 
@@ -326,7 +330,7 @@ class TapAwayGame extends Engine3D with TapDetector {
   /// Сохранить текущую доску целиком. Вызывается при уходе в фон (paused/hidden) —
   /// гарантированно ДО возможной смерти процесса.
   Future<void> _saveState() async {
-    if (!isLoaded || won.value) return; // пройденный уровень не сохраняем
+    if (!loaded || won.value) return; // пройденный уровень не сохраняем
     // Кубики на доске: покоящиеся и доезжающие (у едущих gridPos/basePos уже
     // указывают на конечную клетку). Вылетающие/мёртвые не сохраняем — они ушли.
     final board = [
@@ -363,8 +367,8 @@ class TapAwayGame extends Engine3D with TapDetector {
   ///     остался бы на устаревшем/чёрном кадре до первого тапа);
   ///   • paused/hidden — сохраняем партию перед возможным убийством процесса.
   @override
-  void lifecycleStateChange(AppLifecycleState state) {
-    super.lifecycleStateChange(state); // pause/resume игрового цикла Flame
+  void onAppLifecycle(AppLifecycleState state) {
+    super.onAppLifecycle(state); // resume → сброс блита + свежий кадр движка
     switch (state) {
       case AppLifecycleState.resumed:
         _forceRender = true;
@@ -385,13 +389,13 @@ class TapAwayGame extends Engine3D with TapDetector {
 
   @override
   void update(double dt) {
-    // Без гейта dt>0: Flame гарантированно шлёт первый update(0), и именно на нём
+    // Без гейта dt>0: движок шлёт первый update, и именно на нём
     // нужно наполнить transientObjects и подогнать камеру ДО первой отрисовки —
     // иначе кадр 0 рисуется с пустой сценой (вспышка фона). _updateGame(0)
     // безопасен: дельты драга 0, invDt = max(dt,1/120), затухание exp(0)=1 (no-op),
     // покоящиеся кубики возвращают false.
-    if (isLoaded) _updateGame(dt);
-    super.update(dt); // компоненты Flame + рендер кадра движком
+    if (loaded) _updateGame(dt);
+    super.update(dt); // компоненты движка + растеризация кадра
   }
 
   void _updateGame(double dt) {
@@ -430,6 +434,14 @@ class TapAwayGame extends Engine3D with TapDetector {
     if (_shakeT > 0) {
       _shakeT = math.max(0, _shakeT - dt);
       cameraMoved = true;
+    }
+    // Зум: текущий _zoom плавно догоняет _zoomTarget тем же frame-rate-
+    // независимым затуханием, что и орбита. Пока не догнал — кадр «грязный».
+    if (_zoom != _zoomTarget) {
+      final k = 1 - math.exp(-_zoomRate * dt);
+      _zoom += (_zoomTarget - _zoom) * k;
+      if ((_zoom - _zoomTarget).abs() < _zoomEps) _zoom = _zoomTarget;
+      cameraMoved = true; // тянем зум → камера двигается, перерисовываем
     }
 
     // 2) Анимации кубиков; улетевшие достаточно далеко — выбрасываем. update()
@@ -511,25 +523,26 @@ class TapAwayGame extends Engine3D with TapDetector {
   @override
   void onZoom(double relativeScale) {
     if (relativeScale <= 0) return;
-    _setZoom(_zoom / relativeScale);
+    _setZoom(_zoomTarget / relativeScale);
   }
 
   /// Зум кнопками: factor <1 — приблизить, >1 — отдалить.
-  void zoomBy(double factor) => _setZoom(_zoom * factor);
+  void zoomBy(double factor) => _setZoom(_zoomTarget * factor);
 
+  /// Задаёт ЦЕЛЬ зума (с клампом). Текущий _zoom догоняет её плавно в _updateGame
+  /// — так и щипок, и кнопки едут без рывка, как инерция орбиты. Накопление идёт
+  /// по _zoomTarget (а не по отстающему _zoom), иначе быстрые тики/тапы «дерутся»
+  /// с ещё едущим твином и картинка дёргается.
   void _setZoom(double z) {
-    final clamped = z.clamp(_minZoom, _maxZoom);
-    if (clamped == _zoom) return;
-    _zoom = clamped;
-    _forceRender = true; // зум меняет дистанцию — обязательно перерисовать
+    _zoomTarget = z.clamp(_minZoom, _maxZoom);
   }
 
   /// Тап по экрану: луч в сцену, ближайший кубик — выбить, толкнуть ряд или (в
-  /// режиме молотка) разбить. handleTapUp (а не Down) — чтобы начало вращения не
+  /// режиме молотка) разбить. onTapUp (а не Down) — чтобы начало вращения не
   /// считалось тапом.
   @override
-  void handleTapUp(TapUpDetails details) {
-    if (!isLoaded || won.value || size.x <= 0 || size.y <= 0) return;
+  void onTapUp(TapUpDetails details) {
+    if (!loaded || won.value || size.x <= 0 || size.y <= 0) return;
     final p = details.localPosition;
     final ray =
         Ray3D.fromScreen(camera3d, size.x / size.y, p.dx, p.dy, size.x, size.y);
@@ -899,33 +912,69 @@ class TapAwayGame extends Engine3D with TapDetector {
     if (Settings.haptics.value) f();
   }
 
+  /// Система частиц-«сока» (компонент движка, рисуется поверх 3D-кадра). Лениво
+  /// добавляется при первом всплеске.
+  _BurstSystem? _bursts;
+
   /// Короткий разлёт частиц в точке тапа [pos] цветом [color] — «сок» на снятие.
   void _burst(Offset pos, Color color) {
-    add(ParticleSystemComponent(
-      position: Vector2(pos.dx, pos.dy),
-      priority: 10, // поверх 3D-кадра и под интерфейсом (интерфейс — Flutter)
-      particle: Particle.generate(
-        count: 12,
-        lifespan: 0.5,
-        generator: (i) {
-          final a = _rng.nextDouble() * math.pi * 2;
-          final spd = 70 + _rng.nextDouble() * 150;
-          return AcceleratedParticle(
-            speed: Vector2(math.cos(a), math.sin(a)) * spd,
-            acceleration: Vector2(0, 340), // «гравитация»
-            child: ComputedParticle(
-              renderer: (canvas, particle) {
-                final k = 1 - particle.progress; // 1 → 0
-                canvas.drawCircle(
-                  Offset.zero,
-                  4.5 * k,
-                  Paint()..color = color.withValues(alpha: k),
-                );
-              },
-            ),
-          );
-        },
-      ),
-    ));
+    var b = _bursts;
+    if (b == null) {
+      b = _BurstSystem();
+      add(b); // добавляем компонент в движок при первом всплеске
+      _bursts = b;
+    }
+    b.spawn(pos, color, _rng);
+  }
+}
+
+/// Частица-«сок»: экранная позиция/скорость + возраст. Живёт [_BurstSystem._life].
+class _Spark {
+  _Spark(this.x, this.y, this.vx, this.vy, this.color);
+  double x, y, vx, vy;
+  double age = 0;
+  final Color color;
+}
+
+/// Компонент разлёта частиц (замена flame ParticleSystemComponent). Рисуется на
+/// холсте движка при priority 10 — поверх 3D-кадра (сцена — priority 0), под
+/// Flutter-интерфейсом (он в отдельном слое Stack). Интегрирует «гравитацию»
+/// (0, 340) px/s², радиус и альфа гаснут к концу жизни.
+class _BurstSystem extends Component {
+  _BurstSystem() : super(priority: 10);
+
+  static const double _life = 0.5;
+  static const double _gravity = 340;
+  final List<_Spark> _sparks = [];
+
+  /// Породить 12 искр из точки [pos] цветом [color].
+  void spawn(Offset pos, Color color, math.Random rng) {
+    for (var i = 0; i < 12; i++) {
+      final a = rng.nextDouble() * math.pi * 2;
+      final spd = 70 + rng.nextDouble() * 150;
+      _sparks.add(_Spark(
+          pos.dx, pos.dy, math.cos(a) * spd, math.sin(a) * spd, color));
+    }
+  }
+
+  @override
+  void update(double dt) {
+    for (final s in _sparks) {
+      s.vy += _gravity * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.age += dt;
+    }
+    _sparks.removeWhere((s) => s.age >= _life);
+  }
+
+  @override
+  void render(Canvas canvas) {
+    final paint = Paint();
+    for (final s in _sparks) {
+      final k = (1 - s.age / _life).clamp(0.0, 1.0); // 1 → 0
+      paint.color = s.color.withValues(alpha: k);
+      canvas.drawCircle(Offset(s.x, s.y), 4.5 * k, paint);
+    }
   }
 }

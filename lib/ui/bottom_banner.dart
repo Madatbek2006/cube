@@ -45,15 +45,19 @@ class BottomBanner extends StatefulWidget {
   State<BottomBanner> createState() => _BottomBannerState();
 }
 
-class _BottomBannerState extends State<BottomBanner> {
+class _BottomBannerState extends State<BottomBanner> with WidgetsBindingObserver {
   BannerAd? _ad;
   AdSize? _size; // известен до сетевой загрузки — резервируем высоту слота
   bool _loaded = false;
-  bool _requested = false; // чтобы не запросить рекламу дважды
+  Orientation? _adOrientation; // ориентация, под которую собран текущий баннер
+  int _loadToken = 0; // отсекает устаревшие загрузки при повороте экрана
 
   @override
   void initState() {
     super.initState();
+    // Слушаем изменения метрик (в т.ч. поворот экрана) — при смене ориентации
+    // перезагружаем баннер под неё (в ландшафте он ниже).
+    WidgetsBinding.instance.addObserver(this);
     // Ждём согласия (UMP/ATT): рекламу грузим только когда оно получено.
     Consent.canRequestAds.addListener(_maybeLoad);
   }
@@ -64,43 +68,71 @@ class _BottomBannerState extends State<BottomBanner> {
     _maybeLoad(); // тут доступен MediaQuery (нужен для ширины баннера)
   }
 
-  /// Грузим баннер один раз — когда платформа поддерживает рекламу И согласие
-  /// уже получено (Consent.canRequestAds). До этого показываем плейсхолдер.
+  /// Поворот экрана (и любые изменения метрик). Если ориентация сменилась —
+  /// перезагружаем баннер под неё: заякоренный адаптивный баннер в ландшафте
+  /// заметно ниже, чем в портрете, и перестаёт съедать высоту короткого экрана.
+  /// Ориентацию берём из View, а не из MediaQuery: на кадре поворота
+  /// MediaQuery может ещё отдавать прежнюю ориентацию.
+  @override
+  void didChangeMetrics() {
+    if (!mounted || _adOrientation == null) return; // первичное — за _maybeLoad
+    final s = View.of(context).physicalSize;
+    final orientation =
+        s.width >= s.height ? Orientation.landscape : Orientation.portrait;
+    if (orientation != _adOrientation) _loadAd();
+  }
+
+  /// Грузим баннер, когда платформа поддерживает рекламу И согласие уже получено
+  /// (Consent.canRequestAds) — и ещё ни разу не грузили. До этого — плейсхолдер.
   void _maybeLoad() {
     if (BottomBanner.supported &&
-        !_requested &&
+        _adOrientation == null && // ещё ни разу не грузили
         Consent.canRequestAds.value &&
         mounted) {
-      _requested = true;
       _loadAd();
     }
   }
 
   Future<void> _loadAd() async {
-    final width = MediaQuery.of(context).size.width.truncate();
+    // Ширину/ориентацию берём из View (а не MediaQuery) — надёжно и на кадре
+    // поворота, когда MediaQuery может отставать.
+    final view = View.of(context);
+    final logical = view.physicalSize / view.devicePixelRatio;
+    final width = logical.width.truncate();
+    _adOrientation = logical.width >= logical.height
+        ? Orientation.landscape
+        : Orientation.portrait;
+    final token = ++_loadToken; // поворот во время загрузки обесценит этот запрос
     // Адаптивный «заякоренный» баннер: высота подбирается под ширину экрана.
-    // Размер возвращается СРАЗУ (без сети) — фиксируем высоту слота ещё до
-    // сетевой загрузки, чтобы при onAdLoaded вёрстка не «прыгала».
-    final size = await AdSize.getAnchoredAdaptiveBannerAdSize(
-        Orientation.portrait, width);
-    if (size == null || !mounted) return;
-    setState(() => _size = size);
+    // Ориентацию НЕ передаём — SDK берёт ТЕКУЩУЮ ориентацию устройства и считает
+    // высоту под неё (в ландшафте ниже). Размер возвращается СРАЗУ (без сети) —
+    // фиксируем высоту слота ещё до сетевой загрузки, чтобы вёрстка не «прыгала».
+    final size =
+        await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(width);
+    if (size == null || !mounted || token != _loadToken) return;
+    final old = _ad;
+    setState(() {
+      _ad = null; // на кадр показываем плейсхолдер уже НОВОЙ (нужной) высоты
+      _loaded = false;
+      _size = size; // резервируем корректную высоту слота под ориентацию
+    });
+    old?.dispose(); // прежний баннер (если был) больше не нужен
     final ad = BannerAd(
       adUnitId: BottomBanner._unitId,
       size: size,
       request: const AdRequest(),
       listener: BannerAdListener(
-        onAdLoaded: (_) {
-          if (mounted) {
+        onAdLoaded: (loadedAd) {
+          if (mounted && token == _loadToken) {
             setState(() => _loaded = true);
           } else {
-            _ad?.dispose();
+            loadedAd.dispose(); // устарел (был поворот) — выбрасываем
           }
         },
-        onAdFailedToLoad: (ad, error) {
-          ad.dispose();
+        onAdFailedToLoad: (failedAd, error) {
+          failedAd.dispose();
           // No-fill/ошибка: остаёмся на плейсхолдере той же высоты (без прыжка).
-          if (mounted) setState(() => _ad = null);
+          if (mounted && token == _loadToken) setState(() => _ad = null);
         },
       ),
     );
@@ -110,6 +142,7 @@ class _BottomBannerState extends State<BottomBanner> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     Consent.canRequestAds.removeListener(_maybeLoad);
     _ad?.dispose();
     super.dispose();
