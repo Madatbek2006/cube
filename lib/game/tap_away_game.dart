@@ -1,0 +1,931 @@
+// ignore_for_file: deprecated_member_use
+import 'dart:async' show unawaited;
+import 'dart:convert' show json;
+import 'dart:math' as math;
+import 'dart:ui' show AppLifecycleState, Color, FilterQuality, Offset, Paint;
+
+import 'package:flame/components.dart' show ParticleSystemComponent, Vector2;
+import 'package:flame/input.dart' show TapDetector; // легаси-миксин тапов
+import 'package:flame/particles.dart'
+    show AcceleratedParticle, ComputedParticle, Particle;
+import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
+import 'package:flutter/gestures.dart' show TapUpDetails;
+import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tiny3d/build/material.dart';
+import 'package:tiny3d/build/scene_builder.dart' show World;
+import 'package:tiny3d/camera3d.dart';
+import 'package:tiny3d/engine3d.dart';
+import 'package:tiny3d/math/ray3d.dart';
+import 'package:tiny3d/render/mesh.dart';
+import 'package:tiny3d/render/renderer3d.dart' show ShadingMode;
+import 'package:tiny3d/settings/graphics_settings.dart';
+import 'package:vector_math/vector_math_64.dart' hide Vector2;
+
+import 'cube_entity.dart';
+import 'cube_visuals.dart';
+import 'directions.dart';
+import 'level_generator.dart';
+import 'settings.dart';
+import 'sfx.dart';
+
+/// ============================================================================
+/// TAP AWAY — головоломка «выбей все кубики» поверх движка tiny3d
+/// ============================================================================
+///
+/// Правила: у каждого кубика стрелка. Тап выбивает кубик из кластера вдоль
+/// стрелки, если на пути нет других кубиков; иначе кубик «бодается» и остаётся.
+/// Уровень пройден, когда кластер пуст. Затупить невозможно: снятие кубика
+/// только освобождает чужие пути (см. LevelGenerator).
+///
+/// Движку игра отдаёт кубики через [transientObjects] (мир статики пуст),
+/// камера — свободная, орбитой вокруг центра кластера (drag уже ловит
+/// PanDetector движка, дельты приходят через [input]).
+class TapAwayGame extends Engine3D with TapDetector {
+  TapAwayGame({this.initialLevel = 1}) : super(graphics: _puzzleGraphics());
+
+  /// Яркая «конфетная» картинка: мягкий дневной свет, голубое небо-градиент.
+  ///
+  /// [resolutionHeight] — высота внутреннего буфера софт-рендера (ширина = высота
+  /// × aspect). Это ГЛАВНЫЙ рычаг чёткости: в портрете при 420 ширина была ~195px
+  /// и картинка «пикселила». 720 даёт ~330px по ширине — заметно чётче. Стоимость
+  /// квадратична по пикселям, но на телефоне движок считает горячий цикл в C
+  /// (нативный растеризатор), так что 60 FPS держатся.
+  static GraphicsSettings _puzzleGraphics() => GraphicsSettings(
+        resolutionHeight: 720,
+        filterQuality: FilterQuality.high,
+        // Плоское затенение вместо Гуро: грани куба плоские (одна нормаль на все
+        // 3 вершины), а точечных ламп в сцене нет — значит свет одинаков во всех
+        // вершинах грани, и Гуро даёт ТУ ЖЕ картинку, но считает свет втрое чаще.
+        // Flat — идентичный результат дешевле.
+        shadingMode: ShadingMode.flat,
+        fovY: 42 * math.pi / 180,
+        near: 0.1,
+        far: 400,
+        ambient: 0.56,
+        sunWeight: 0.46,
+        sunDirection: Vector3(-0.45, -1.0, -0.55),
+        backgroundTop: const Color(0xFF6CB8FF),
+        backgroundBottom: const Color(0xFFDDEFFF),
+        // Сияние в верхней трети и лёгкая виньетка: фон перестаёт быть плоской
+        // «заливкой», взгляд собирается к фигуре. Считается один раз (фон
+        // предвычислен), на стоимость кадра не влияет.
+        backgroundGlow: 0.30,
+        backgroundVignette: 0.16,
+        // Билинейная фильтрация: грани кубиков перестают «пикселить» на
+        // скруглениях и стрелках (мипы атласу не включаем: глубокие уровни
+        // смешивали бы соседние ячейки, а кубики и так всегда близко к камере).
+        textureFilter: TextureFilter.bilinear,
+      );
+
+  final int initialLevel;
+
+  // ── Состояние уровня ───────────────────────────────────────────────────────
+  final List<CubeEntity> _cubes = [];
+  final Map<GridPos, CubeEntity> _occupied = {};
+  late final List<Material> _materials;
+
+  /// «Чистые» меши без AO по направлениям — для вылетающих кубиков (у них соседи
+  /// уже не «зажимают» углы, и один меш на направление разделяют все).
+  late final Map<Dir6, Mesh> _plainMeshes;
+
+  /// Кубики, чьи запечённые AO-меши устарели (сосед появился/ушёл). Перезапе-
+  /// каются пачкой в ближайшем кадре (см. [_rebuildDirtyMeshes]) — тап трогает
+  /// максимум 26 соседей, а перезапекание одного меша — это 12 треугольников.
+  final Set<CubeEntity> _aoDirty = {};
+
+  /// Ключ SharedPreferences под сохранённую незавершённую партию (доску).
+  static const String _saveKey = 'cube_save';
+
+  // ── Орбитальная камера ────────────────────────────────────────────────────
+  // «Вертикальная» орбита (как в 3D-редакторах): горизонталь — рыскание вокруг
+  // мирового верха, вертикаль — наклон. Фигура НЕ заваливается (нет крена/каши) и
+  // управление не зеркалится. Наклон ограничен у самого полюса (±_maxPitch), но
+  // это ~87° — можно смотреть почти отвесно, прежней «стены» нет.
+  static const double _sensitivity = 0.0072; // рад на пиксель драга
+  static const double _fitMargin = 1.24; // запас, чтобы кластер не упирался в края
+  static const double _minDist = 5; // ближе не подъезжаем даже к мелким уровням
+  static const double _maxPitch = 1.52; // ≈87°, вплотную к полюсу
+  double _orbitYaw = 0.65;
+  double _orbitPitch = 0.42;
+  double _orbitDist = 10;
+  double _yawVel = 0;
+  double _pitchVel = 0;
+
+  // ── Зум ──────────────────────────────────────────────────────────────────
+  // Множитель поверх автоподгонки дистанции: 1.0 — вся фигура в кадре (дефолт),
+  // <1 — ближе (крупнее, удобно на больших уровнях), >1 — чуть дальше.
+  static const double _minZoom = 0.5; // максимально приблизить (вдвое ближе)
+  static const double _maxZoom = 1.3; // немного отдалить
+  double _zoom = 1.0;
+
+  // ── Dirty-рендер ───────────────────────────────────────────────────────────
+  // Сцена статична бОльшую часть времени (игрок думает). Растеризуем кадр только
+  // когда что-то изменилось; иначе движок показывает последний готовый кадр.
+  bool _needsRender = true; // вычисляется в _updateGame
+  bool _forceRender = true; // разовая принудительная перерисовка (старт/уровень)
+
+  /// Радиус описанной сферы кластера — из него каждый кадр считаем дистанцию
+  /// орбиты так, чтобы вся фигура влезала по МЕНЬШЕЙ стороне вьюпорта.
+  double _boundRadius = 3;
+
+  // Стартовое количество молотков на каждый уровень.
+  static const int _hammersPerLevel = 3;
+
+  // ── Наблюдаемое состояние для Flutter-интерфейса ──────────────────────────
+  final ValueNotifier<int> level = ValueNotifier(1);
+  final ValueNotifier<int> total = ValueNotifier(1);
+  final ValueNotifier<int> remaining = ValueNotifier(1);
+  final ValueNotifier<int> taps = ValueNotifier(0);
+  final ValueNotifier<bool> won = ValueNotifier(false);
+
+  /// Звёзды за пройденный уровень (0..3), считаются в [_handleWin] по числу тапов.
+  final ValueNotifier<int> stars = ValueNotifier(0);
+
+  /// Бустер «молоток»: сколько осталось и включён ли режим удара.
+  final ValueNotifier<int> hammers = ValueNotifier(_hammersPerLevel);
+  final ValueNotifier<bool> hammerArmed = ValueNotifier(false);
+
+  // ── Undo (отмена хода) ──────────────────────────────────────────────────────
+  // Перед каждым ходом, меняющим доску, кладём снимок (доска + счётчики) в стек.
+  final ValueNotifier<bool> canUndo = ValueNotifier(false);
+  static const int _maxUndo = 40;
+  final List<({List<LevelCube> board, int taps, int hammers})> _undoStack = [];
+
+  // ── Сок: тряска камеры (на удар молотком) ───────────────────────────────────
+  final math.Random _rng = math.Random();
+  double _shakeT = 0; // сколько ещё трясём (сек)
+  static const double _shakeDur = 0.32;
+
+  @override
+  Future<World> buildScene() async {
+    // Инициализация обёрнута в try/catch: если создание текстур/сцены упадёт на
+    // холодном рестарте (пересозданный GPU-контекст и т.п.), onLoad НЕ должен
+    // повиснуть с отклонённым future — иначе Flutter не нарисует первый кадр,
+    // окно-сплэш не снимется и получится вечный чёрный экран. В худшем случае
+    // отдаём валидный пустой мир: фон рисуется, интерфейс жив.
+    try {
+      _materials = await buildCubeMaterials();
+      _plainMeshes = {for (final d in Dir6.values) d: buildCubeMesh(dir: d)};
+      unawaited(Sfx.preload()); // звуки грузятся в фоне, игру не блокируют
+      await _restoreOrLoad(); // продолжить сохранённую партию или начать уровень
+    } catch (e, st) {
+      debugPrint('TapAwayGame.buildScene failed: $e\n$st');
+    }
+    // Мир пуст: все кубики — динамика, отдаём их через transientObjects.
+    return World(
+      statics: const [],
+      obstacles: const [],
+      spawn: Vector3.zero(),
+      halfExtent: 60,
+      securityCameras: const [],
+    );
+  }
+
+  @override
+  Camera3D createCamera(World scene) => Camera3D.free(
+        eye: Vector3(0, 4, 10),
+        lookAt: Vector3.zero(),
+        fovY: graphics.fovY,
+        near: graphics.near,
+        far: graphics.far,
+      );
+
+  /// Построить уровень [n] с нуля (обнуляет прогресс уровня; используется и для
+  /// рестарта — генератор детерминирован по номеру, уровень будет тем же).
+  /// Стирает сохранённую партию: свежий уровень восстанавливать не нужно.
+  void loadLevel(int n) {
+    _undoStack.clear();
+    canUndo.value = false;
+    stars.value = 0;
+    _build(n);
+    unawaited(_clearSave());
+  }
+
+  /// Ядро загрузки. Центрирование/габарит/ракурс считаем по ПОЛНОЙ фигуре уровня
+  /// (генератор детерминирован по номеру), чтобы кадр был стабилен. Реально ставим
+  /// кубики из [board]; если он null — ставим всю сгенерированную фигуру (свежий
+  /// уровень). При восстановлении [board] — сохранённая доска (кубики могли
+  /// сдвинуться к преградам), поэтому храним её целиком, а не «снятые клетки».
+  void _build(int n,
+      {List<LevelCube>? board,
+      int? savedTaps,
+      int? savedHammers,
+      bool resetView = true}) {
+    final data = LevelGenerator.generate(n, paletteSize: kCubePalette.length);
+    final cubes = board ?? data.cubes;
+    _cubes.clear();
+    _occupied.clear();
+    _aoDirty.clear(); // ссылки на кубики прошлой доски больше не нужны
+
+    // Центрируем кластер вокруг (0,0,0): орбита и свет всегда «вокруг центра».
+    // Габарит — по ПОЛНОЙ фигуре, чтобы масштаб не «прыгал» при восстановлении.
+    var minX = 1 << 30, minY = 1 << 30, minZ = 1 << 30;
+    var maxX = -(1 << 30), maxY = -(1 << 30), maxZ = -(1 << 30);
+    for (final c in data.cubes) {
+      final (x, y, z) = c.pos;
+      minX = math.min(minX, x);
+      minY = math.min(minY, y);
+      minZ = math.min(minZ, z);
+      maxX = math.max(maxX, x);
+      maxY = math.max(maxY, y);
+      maxZ = math.max(maxZ, z);
+    }
+    final cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
+
+    var radius = 1.0;
+    for (final c in data.cubes) {
+      final (x, y, z) = c.pos;
+      radius = math.max(
+          radius, Vector3(x - cx, y - cy, z - cz).length + 0.87); // +полудиаг.
+    }
+
+    // Занятость собираем ДО создания сущностей: AO каждого кубика зависит от
+    // всех его соседей, а не только от уже поставленных.
+    final occSet = <GridPos>{for (final c in cubes) c.pos};
+    for (final c in cubes) {
+      final (x, y, z) = c.pos;
+      _cubes.add(CubeEntity(
+        gridPos: c.pos,
+        dir: c.dir,
+        colorIndex: c.colorIndex,
+        basePos: Vector3(x - cx, y - cy, z - cz),
+        mesh: _aoMeshFor(c.pos, c.dir, occupied: occSet.contains),
+        material: _materials[c.colorIndex],
+      ));
+      _occupied[c.pos] = _cubes.last;
+    }
+
+    // Дистанцию орбиты считаем каждый кадр (см. [_fitCameraDistance]) — она
+    // зависит от текущих пропорций экрана, которых на этом этапе может ещё не
+    // быть. Здесь лишь запоминаем габарит и сбрасываем ракурс.
+    _boundRadius = radius;
+    if (resetView) {
+      // Свежий уровень/восстановление — сбрасываем ракурс. При undo вид НЕ трогаем.
+      _orbitYaw = 0.65;
+      _orbitPitch = 0.42;
+      _yawVel = 0;
+      _pitchVel = 0;
+      _zoom = 1.0; // новый уровень показываем целиком
+    }
+    _forceRender = true; // новая фигура — обязательно перерисовать кадр
+
+    level.value = n;
+    total.value = data.cubes.length; // полный размер уровня (для прогресс-бара)
+    remaining.value = _cubes.length; // осталось на доске
+    taps.value = savedTaps ?? 0;
+    won.value = false;
+    hammers.value = savedHammers ?? _hammersPerLevel;
+    hammerArmed.value = false;
+  }
+
+  void nextLevel() => loadLevel(level.value + 1);
+
+  void restartLevel() => loadLevel(level.value);
+
+  // ── Сохранение / восстановление незавершённой партии ─────────────────────────
+  //
+  // Android спокойно убивает фоновый процесс даже за короткое сворачивание
+  // (особенно агрессивные OEM-оболочки). Без сохранения возврат из Recents =
+  // холодный рестарт с потерей текущей доски — игрока «выбрасывает» в начало
+  // уровня. Кубики теперь могут не только вылетать, но и СДВИГАТЬСЯ к преградам,
+  // поэтому сохраняем доску целиком: номер уровня + список оставшихся кубиков
+  // (текущая клетка + направление + цвет) + счётчики.
+
+  /// Восстановить сохранённую партию; если её нет/битая — начать [initialLevel].
+  Future<void> _restoreOrLoad() async {
+    if (!await _tryRestore()) _build(initialLevel);
+  }
+
+  Future<bool> _tryRestore() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_saveKey);
+      if (raw == null) return false;
+      final map = json.decode(raw) as Map<String, dynamic>;
+      final n = map['level'] as int;
+      final board = <LevelCube>[
+        for (final c in (map['board'] as List))
+          LevelCube(
+            ((c as List)[0] as int, c[1] as int, c[2] as int),
+            Dir6.values[c[3] as int],
+            c[4] as int,
+          ),
+      ];
+      if (board.isEmpty) return false; // восстанавливать нечего
+      _build(n,
+          board: board,
+          savedTaps: map['taps'] as int?,
+          savedHammers: map['hammers'] as int?);
+      return true;
+    } catch (_) {
+      return false; // битый/несовместимый сейв — просто начинаем уровень
+    }
+  }
+
+  /// Сохранить текущую доску целиком. Вызывается при уходе в фон (paused/hidden) —
+  /// гарантированно ДО возможной смерти процесса.
+  Future<void> _saveState() async {
+    if (!isLoaded || won.value) return; // пройденный уровень не сохраняем
+    // Кубики на доске: покоящиеся и доезжающие (у едущих gridPos/basePos уже
+    // указывают на конечную клетку). Вылетающие/мёртвые не сохраняем — они ушли.
+    final board = [
+      for (final c in _cubes)
+        if (c.state == CubeState.idle ||
+            c.state == CubeState.sliding ||
+            c.state == CubeState.nudging)
+          [c.gridPos.$1, c.gridPos.$2, c.gridPos.$3, c.dir.index, c.colorIndex],
+    ];
+    if (board.isEmpty) return; // нечего сохранять (пустая/несобранная сцена)
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _saveKey,
+        json.encode({
+          'level': level.value,
+          'board': board,
+          'taps': taps.value,
+          'hammers': hammers.value,
+        }),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _clearSave() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_saveKey);
+    } catch (_) {}
+  }
+
+  /// Реакция на жизненный цикл приложения (Flame прокидывает сюда состояние):
+  ///   • resumed — форсим свежий кадр (при dirty-рендеринге статичный пазл иначе
+  ///     остался бы на устаревшем/чёрном кадре до первого тапа);
+  ///   • paused/hidden — сохраняем партию перед возможным убийством процесса.
+  @override
+  void lifecycleStateChange(AppLifecycleState state) {
+    super.lifecycleStateChange(state); // pause/resume игрового цикла Flame
+    switch (state) {
+      case AppLifecycleState.resumed:
+        _forceRender = true;
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+        unawaited(_saveState());
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.detached:
+        break;
+    }
+  }
+
+  /// Dirty-рендер: движок растеризует основной кадр, только когда сцена менялась
+  /// (драг/инерция камеры или анимация кубика) — иначе показывает последний
+  /// готовый кадр. Значение вычисляется в [_updateGame] до рендер-фазы движка.
+  @override
+  bool get needsRender => _needsRender;
+
+  @override
+  void update(double dt) {
+    // Без гейта dt>0: Flame гарантированно шлёт первый update(0), и именно на нём
+    // нужно наполнить transientObjects и подогнать камеру ДО первой отрисовки —
+    // иначе кадр 0 рисуется с пустой сценой (вспышка фона). _updateGame(0)
+    // безопасен: дельты драга 0, invDt = max(dt,1/120), затухание exp(0)=1 (no-op),
+    // покоящиеся кубики возвращают false.
+    if (isLoaded) _updateGame(dt);
+    super.update(dt); // компоненты Flame + рендер кадра движком
+  }
+
+  void _updateGame(double dt) {
+    // 1) Орбита: во время драга кластер «следует за пальцем», после отпускания
+    //    докручивается по инерции с затуханием. cameraMoved помечает кадр
+    //    «грязным» для dirty-рендера (см. needsRender).
+    final dx = input.lookDeltaX, dy = input.lookDeltaY;
+    input.resetLook();
+    var cameraMoved = false;
+    if (dx != 0 || dy != 0) {
+      _orbitYaw -= dx * _sensitivity;
+      _orbitPitch += dy * _sensitivity;
+      final invDt = 1 / math.max(dt, 1 / 120);
+      _yawVel = -dx * _sensitivity * invDt;
+      _pitchVel = dy * _sensitivity * invDt;
+      cameraMoved = true;
+    } else if (_yawVel != 0 || _pitchVel != 0) {
+      _orbitYaw += _yawVel * dt;
+      _orbitPitch += _pitchVel * dt;
+      final damp = math.exp(-5.0 * dt);
+      _yawVel *= damp;
+      _pitchVel *= damp;
+      if (_yawVel.abs() < 1e-3) _yawVel = 0;
+      if (_pitchVel.abs() < 1e-3) _pitchVel = 0;
+      cameraMoved = true; // инерция ещё крутит камеру (в т.ч. кадр остановки)
+    }
+    // Ограничиваем наклон вплотную к полюсу (не «через верх»): фигура остаётся
+    // вертикально (без крена) и управление не зеркалится. На упоре гасим инерцию
+    // наклона, чтобы «не тыкалось» в предел.
+    final clampedPitch = _orbitPitch.clamp(-_maxPitch, _maxPitch);
+    if (clampedPitch != _orbitPitch) {
+      _orbitPitch = clampedPitch;
+      _pitchVel = 0;
+    }
+    // Тряска камеры (на удар молотком) — затухающее дрожание, держит кадр «грязным».
+    if (_shakeT > 0) {
+      _shakeT = math.max(0, _shakeT - dt);
+      cameraMoved = true;
+    }
+
+    // 2) Анимации кубиков; улетевшие достаточно далеко — выбрасываем. update()
+    //    возвращает true, если кубик двигался в этом кадре (или пришёл в покой).
+    var anyDead = false;
+    var cubesMoved = false;
+    for (final c in _cubes) {
+      if (c.update(dt)) cubesMoved = true;
+      if (!c.alive) anyDead = true;
+    }
+    if (anyDead) _cubes.removeWhere((c) => !c.alive);
+
+    // 2.5) Перезапекаем AO-меши кубиков, чьё окружение изменилось после хода.
+    final meshesChanged = _rebuildDirtyMeshes();
+
+    // Сцена «грязная», если двигалась камера/кубики, перезапекались меши или
+    // запрошена перерисовка (первый кадр, загрузка уровня). Иначе кадр не
+    // меняется — рендер пропустим.
+    _needsRender = cameraMoved || cubesMoved || meshesChanged || _forceRender;
+    _forceRender = false;
+
+    // 3) Кубики этого кадра. Полностью замурованные (все 26 соседей на месте)
+    //    не видны ни под каким углом — не отдаём их в рендер: экономим сетап
+    //    граней и растеризацию (на плотных формах это ~20-30% кубиков). Картинка
+    //    бит-в-бит та же — их и так целиком перекрывал Z-буфер. Двигающиеся
+    //    (не idle) кубики рисуем всегда: они вылетают/отскакивают и видимы.
+    //    В «чистых» кадрах список не пересобираем: рендер всё равно пропущен,
+    //    прошлый список никто не прочитает.
+    if (_needsRender) {
+      transientObjects = [
+        for (final c in _cubes)
+          if (c.state != CubeState.idle || !_isBuried(c)) c.obj,
+      ];
+    }
+
+    // 4) Камера на орбите вокруг центра кластера. Дистанция — под меньшую
+    //    сторону экрана, чтобы фигура целиком влезала и в портрете, и в ландшафте.
+    _orbitDist = _fitCameraDistance();
+    final cp = math.cos(_orbitPitch), sp = math.sin(_orbitPitch);
+    final sy = math.sin(_orbitYaw), cy = math.cos(_orbitYaw);
+    camera3d.freeEye.setValues(
+      _orbitDist * cp * sy,
+      _orbitDist * sp,
+      _orbitDist * cp * cy,
+    );
+    camera3d.freeLookAt.setValues(0, 0, 0);
+    // «Верх» камеры — мировой верх, спроецированный перпендикулярно взгляду:
+    // горизонт всегда ровный (без крена), и вид не вырождается даже у полюса,
+    // т.к. наклон ограничен _maxPitch (< 90°).
+    camera3d.up.setValues(-sp * sy, cp, -sp * cy);
+    // Дрожание камеры: смещаем глаз на затухающий случайный вектор (lookAt на
+    // месте → взгляд чуть «водит», получается резкий удар).
+    if (_shakeT > 0) {
+      final amp = _orbitDist * 0.05 * (_shakeT / _shakeDur);
+      camera3d.freeEye.x += (_rng.nextDouble() * 2 - 1) * amp;
+      camera3d.freeEye.y += (_rng.nextDouble() * 2 - 1) * amp;
+    }
+  }
+
+  /// Дистанция камеры, при которой сфера кластера радиуса [_boundRadius] целиком
+  /// помещается в кадр по МЕНЬШЕЙ стороне вьюпорта.
+  ///
+  /// Перспектива задаётся вертикальным углом [GraphicsSettings.fovY]; полуугол по
+  /// горизонтали получаем через пропорции: tan(fovX/2) = tan(fovY/2)·aspect.
+  /// Чтобы объект влез по оси, нужно `dist ≥ radius / tan(полуугол по этой оси)`.
+  /// Берём МЕНЬШИЙ из тангенсов (меньшая сторона экрана — жёстче ограничение),
+  /// поэтому в портрете кадрируем по ширине, в ландшафте — по высоте.
+  double _fitCameraDistance() {
+    final aspect = (size.x <= 0 || size.y <= 0) ? 1.0 : size.x / size.y;
+    final tanV = math.tan(graphics.fovY / 2);
+    final tanH = tanV * aspect;
+    final tan = math.min(tanV, tanH);
+    // Дистанция подгонки под кадр, домноженная на пользовательский зум.
+    return math.max(_minDist, _boundRadius / tan * _fitMargin * _zoom);
+  }
+
+  /// Зум щипком: [relativeScale] >1 — пальцы разводят (приблизить). Приближение
+  /// уменьшает дистанцию → уменьшает [_zoom].
+  @override
+  void onZoom(double relativeScale) {
+    if (relativeScale <= 0) return;
+    _setZoom(_zoom / relativeScale);
+  }
+
+  /// Зум кнопками: factor <1 — приблизить, >1 — отдалить.
+  void zoomBy(double factor) => _setZoom(_zoom * factor);
+
+  void _setZoom(double z) {
+    final clamped = z.clamp(_minZoom, _maxZoom);
+    if (clamped == _zoom) return;
+    _zoom = clamped;
+    _forceRender = true; // зум меняет дистанцию — обязательно перерисовать
+  }
+
+  /// Тап по экрану: луч в сцену, ближайший кубик — выбить, толкнуть ряд или (в
+  /// режиме молотка) разбить. handleTapUp (а не Down) — чтобы начало вращения не
+  /// считалось тапом.
+  @override
+  void handleTapUp(TapUpDetails details) {
+    if (!isLoaded || won.value || size.x <= 0 || size.y <= 0) return;
+    final p = details.localPosition;
+    final ray =
+        Ray3D.fromScreen(camera3d, size.x / size.y, p.dx, p.dy, size.x, size.y);
+
+    CubeEntity? hit;
+    var best = double.infinity;
+    for (final c in _cubes) {
+      if (!c.tappable) continue;
+      final b = c.obj.worldBounds;
+      final t =
+          ray.intersectBox(b.min.x, b.max.x, b.min.y, b.max.y, b.min.z, b.max.z);
+      if (t != null && t < best) {
+        best = t;
+        hit = c;
+      }
+    }
+
+    // Режим молотка: следующий выбранный кубик разбивается независимо от стрелки.
+    // Тап мимо кубиков — просто выходим из режима (не тратя молоток).
+    if (hammerArmed.value) {
+      if (hit != null) {
+        _snapshot(); // для undo (ход меняет доску)
+        _smashCube(hit);
+        _burst(p, kCubePalette[hit.colorIndex]);
+      } else {
+        hammerArmed.value = false;
+      }
+      return;
+    }
+
+    if (hit == null) return;
+
+    if (_pathClear(hit)) {
+      // Путь свободен до самого конца — кубик вылетает из кластера и снимается.
+      _snapshot();
+      taps.value++;
+      _occupied.remove(hit.gridPos);
+      _markAoDirtyAround(hit.gridPos); // соседи «раскрылись» — обновить их AO
+      hit.startFly(clearance: _flyClearance(hit));
+      hit.obj.mesh = _plainMeshes[hit.dir]!; // в полёте углы уже ничто не зажимает
+      remaining.value--;
+      _burst(p, kCubePalette[hit.colorIndex]);
+      Sfx.pop();
+      _haptic(HapticFeedback.lightImpact);
+      if (remaining.value == 0) _handleWin();
+    } else {
+      final steps = _freeCellsAhead(hit);
+      if (steps > 0) {
+        // Есть зазор — кубик доезжает до преграды и встаёт вплотную (slideTo).
+        _snapshot();
+        taps.value++;
+        final (dx, dy, dz) = hit.dir.step;
+        final (ox, oy, oz) = hit.gridPos;
+        final dest = (ox + dx * steps, oy + dy * steps, oz + dz * steps);
+        _occupied.remove(hit.gridPos);
+        hit.slideTo(dest, steps.toDouble());
+        _occupied[dest] = hit;
+        // Кубик сменил клетку: AO обновляется и вокруг старой, и вокруг новой
+        // (сам доезжающий кубик попадает во вторую пометку через _occupied[dest]).
+        _markAoDirtyAround((ox, oy, oz));
+        _markAoDirtyAround(dest);
+        Sfx.pop();
+        _haptic(HapticFeedback.lightImpact);
+      } else {
+        // Впритык двигаться некуда — «толчок ВОЛНОЙ»: тапнутый кубик дёргается
+        // первым, затем по очереди каждый стоящий впереди вплотную (с нарастающей
+        // задержкой) — импульс бежит по ряду. Доска не меняется, undo не пишем.
+        taps.value++;
+        final push = hit.dir.vector;
+        final (dx, dy, dz) = hit.dir.step;
+        var (x, y, z) = hit.gridPos;
+        const waveStep = 0.035; // задержка волны на каждый следующий кубик, сек
+        var delay = 0.0;
+        hit.startNudge(push, delay);
+        for (var i = 0; i < 64; i++) {
+          x += dx;
+          y += dy;
+          z += dz;
+          final c = _occupied[(x, y, z)];
+          if (c == null) break; // ряд соприкасающихся кончился
+          delay += waveStep;
+          c.startNudge(push, delay);
+        }
+        Sfx.thud();
+        _haptic(HapticFeedback.mediumImpact);
+      }
+    }
+  }
+
+  /// Сколько КЛЕТОК вперёд по стрелке свободно, пока не встретится первая занятая
+  /// (преграда). 0 — преграда сразу впритык. Вызывается только для заблокированного
+  /// кубика, поэтому преграда гарантированно есть.
+  int _freeCellsAhead(CubeEntity cube) {
+    final (dx, dy, dz) = cube.dir.step;
+    var (x, y, z) = cube.gridPos;
+    for (var d = 1; d <= 64; d++) {
+      x += dx;
+      y += dy;
+      z += dz;
+      if (_occupied.containsKey((x, y, z))) return d - 1;
+    }
+    return 64; // не должно случиться (путь не был свободен)
+  }
+
+  /// Полностью ли замурован кубик — заняты ли ВСЕ 26 соседних клеток (6 граней +
+  /// 12 рёбер + 8 углов). Только тогда он гарантированно не виден ни под каким
+  /// углом (даже углы не торчат в диагональные щели между гранями-соседями),
+  /// и его можно не рисовать без изменения картинки. Ранний выход на первом
+  /// свободном соседе делает проверку дешёвой для поверхностных кубиков.
+  ///
+  /// Сосед считается закрывающим, только когда он СТОИТ (idle): у доезжающего
+  /// кубика клетка занята уже логически, но визуально он ещё в пути — без этой
+  /// проверки замурованный им кубик исчезал бы из рендера на время анимации
+  /// (сквозная «дыра» в кластере). Дёргающийся (nudging) сосед тоже приоткрывает
+  /// щели — тоже не считаем его закрывающим.
+  bool _isBuried(CubeEntity cube) {
+    final (x, y, z) = cube.gridPos;
+    for (var dx = -1; dx <= 1; dx++) {
+      for (var dy = -1; dy <= 1; dy++) {
+        for (var dz = -1; dz <= 1; dz++) {
+          if (dx == 0 && dy == 0 && dz == 0) continue;
+          final n = _occupied[(x + dx, y + dy, z + dz)];
+          if (n == null || n.state != CubeState.idle) return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  // ── Запечённая ambient occlusion (AO) ───────────────────────────────────────
+  //
+  // Классическая «майнкрафтовская» AO по сетке: каждый угол каждой грани
+  // затемняется по числу занятых клеток, примыкающих к нему в слое перед гранью
+  // (два соседа по рёбрам + диагональный). Свет интерполируется по вершинам,
+  // поэтому затемнение получается мягким градиентом — кластер читается объёмным.
+  // AO запекается в меш кубика и пересчитывается только при изменении доски.
+
+  /// Уровни яркости угла по числу «зажимающих» соседей (0..3). Подобраны
+  /// умеренными, чтобы фигура осталась «конфетной», но обрела глубину.
+  static const List<double> _aoLevels = [1.0, 0.85, 0.72, 0.60];
+
+  /// Меш кубика в клетке [pos] со стрелкой [dir] и AO от текущих соседей.
+  /// [occupied] — переопределение источника занятости (нужно на этапе сборки
+  /// уровня, когда `_occupied` ещё не заполнен); по умолчанию — текущая доска.
+  Mesh _aoMeshFor(GridPos pos, Dir6 dir, {bool Function(GridPos)? occupied}) {
+    final occ = occupied ?? _occupied.containsKey;
+    final (px, py, pz) = pos;
+    return buildCubeMesh(dir: dir, ao: (corner, normal) {
+      final nx = normal.x.round(), ny = normal.y.round(), nz = normal.z.round();
+      // Клетка слоя сразу ЗА гранью (если она занята, грань прижата к соседу и
+      // всё равно не видна — значение AO там неважно).
+      final lx = px + nx, ly = py + ny, lz = pz + nz;
+      // Смещения к двум рёберным соседям угла — по осям, поперечным нормали,
+      // в сторону знака соответствующей компоненты угла.
+      final sxv = corner.x > 0 ? 1 : -1;
+      final syv = corner.y > 0 ? 1 : -1;
+      final szv = corner.z > 0 ? 1 : -1;
+      int s1x = 0, s1y = 0, s1z = 0, s2x = 0, s2y = 0, s2z = 0;
+      if (nx != 0) {
+        s1y = syv;
+        s2z = szv;
+      } else if (ny != 0) {
+        s1x = sxv;
+        s2z = szv;
+      } else {
+        s1x = sxv;
+        s2y = syv;
+      }
+      final side1 = occ((lx + s1x, ly + s1y, lz + s1z));
+      final side2 = occ((lx + s2x, ly + s2y, lz + s2z));
+      final diag = occ((lx + s1x + s2x, ly + s1y + s2y, lz + s1z + s2z));
+      // Оба рёберных соседа на месте — угол зажат полностью (диагональную
+      // клетку из него уже не видно, считаем максимум затемнения).
+      final n =
+          side1 && side2 ? 3 : (side1 ? 1 : 0) + (side2 ? 1 : 0) + (diag ? 1 : 0);
+      return _aoLevels[n];
+    });
+  }
+
+  /// Пометить кубики вокруг клетки [p] (26 соседей + сама клетка) на перезапе-
+  /// кание AO. Вызывается после каждого изменения занятости клетки.
+  void _markAoDirtyAround(GridPos p) {
+    final (px, py, pz) = p;
+    for (var dx = -1; dx <= 1; dx++) {
+      for (var dy = -1; dy <= 1; dy++) {
+        for (var dz = -1; dz <= 1; dz++) {
+          final c = _occupied[(px + dx, py + dy, pz + dz)];
+          if (c != null) _aoDirty.add(c);
+        }
+      }
+    }
+  }
+
+  /// Перезапечь меши помеченных кубиков. true — что-то поменялось и кадр надо
+  /// перерисовать (учитывается в dirty-рендере).
+  bool _rebuildDirtyMeshes() {
+    if (_aoDirty.isEmpty) return false;
+    for (final c in _aoDirty) {
+      // Вылетающий кубик уже получил «чистый» меш и с сетки снят — его bывшая
+      // клетка дала бы устаревшую AO (кубик мог быть помечен ходом, сделанным
+      // тем же кадром чуть раньше его собственного вылета).
+      if (!c.alive || c.state == CubeState.flying) continue;
+      c.obj.mesh = _aoMeshFor(c.gridPos, c.dir);
+    }
+    _aoDirty.clear();
+    return true;
+  }
+
+  /// Дистанция (в клетках), после которой вылетающий кубик выходит из кластера
+  /// и может начинать кувырок, не прорезая углами стенки «шахты». Идём вдоль
+  /// стрелки по свободному пути и запоминаем последний шаг, у которого в
+  /// 26-окружении ещё есть кубики; +1.3 — запас на собственный корпус.
+  /// Вызывается один раз на вылет (после снятия кубика с сетки), стоимость
+  /// мизерная: ≤64 шага × 26 проверок хеша.
+  double _flyClearance(CubeEntity cube) {
+    final (dx, dy, dz) = cube.dir.step;
+    var (x, y, z) = cube.gridPos;
+    // Сканируем весь возможный путь без раннего выхода: у вогнутой фигуры
+    // траектория может выйти из одной «доли» кластера и снова пройти вплотную
+    // к другой — кувырок должен ждать до последнего сближения.
+    var last = 0;
+    for (var d = 1; d <= 64; d++) {
+      x += dx;
+      y += dy;
+      z += dz;
+      if (_cellHasNeighbor(x, y, z)) last = d;
+    }
+    return last + 1.3;
+  }
+
+  /// Есть ли кубики в 26-окружении клетки (сама клетка не проверяется —
+  /// на пути вылета она свободна по построению).
+  bool _cellHasNeighbor(int x, int y, int z) {
+    for (var dx = -1; dx <= 1; dx++) {
+      for (var dy = -1; dy <= 1; dy++) {
+        for (var dz = -1; dz <= 1; dz++) {
+          if (dx == 0 && dy == 0 && dz == 0) continue;
+          if (_occupied.containsKey((x + dx, y + dy, z + dz))) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// Свободен ли путь кубика вдоль его стрелки (по клеткам сетки).
+  bool _pathClear(CubeEntity cube) {
+    final (dx, dy, dz) = cube.dir.step;
+    var (x, y, z) = cube.gridPos;
+    for (var i = 0; i < 64; i++) {
+      x += dx;
+      y += dy;
+      z += dz;
+      if (_occupied.containsKey((x, y, z))) return false;
+    }
+    return true;
+  }
+
+  // ── Бустер «молоток» ──────────────────────────────────────────────────────
+
+  /// Включить/выключить режим удара. Включается только если молотки есть.
+  void toggleHammer() {
+    if (hammers.value <= 0) {
+      hammerArmed.value = false;
+      return;
+    }
+    hammerArmed.value = !hammerArmed.value;
+  }
+
+  /// Разбить кубик молотком: снять с сетки, отправить в «смэш», списать молоток.
+  void _smashCube(CubeEntity cube) {
+    _occupied.remove(cube.gridPos);
+    _markAoDirtyAround(cube.gridPos); // соседи «раскрылись» — обновить их AO
+    cube.startSmash();
+    cube.obj.mesh = _plainMeshes[cube.dir]!; // разбитый летит без запечённых теней
+    remaining.value--;
+    hammers.value--;
+    taps.value++;
+    hammerArmed.value = false;
+    Sfx.hammer();
+    _haptic(HapticFeedback.heavyImpact);
+    _shake(); // тряска камеры на удар
+    if (remaining.value == 0) _handleWin();
+  }
+
+  void _handleWin() {
+    won.value = true;
+    hammerArmed.value = false;
+    // Звёзды по числу тапов: 3 — идеально (по тапу на кубик), 2 — с запасом, 1 —
+    // просто пройдено. «Пар» = размер уровня (минимум тапов для очистки).
+    final par = total.value;
+    stars.value =
+        taps.value <= par ? 3 : (taps.value <= (par * 1.6).ceil() ? 2 : 1);
+    unawaited(_saveStars(level.value, stars.value));
+    Sfx.win();
+    _saveProgress(level.value + 1);
+    unawaited(_clearSave()); // уровень пройден — сохранённую доску стираем
+  }
+
+  Future<void> _saveProgress(int nextLevel) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('cube_level', nextLevel);
+  }
+
+  /// Лучшие звёзды по уровням: JSON-словарь `{ "уровень": звёзды }` в prefs.
+  Future<void> _saveStars(int lvl, int s) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final map = <String, dynamic>{};
+      final raw = prefs.getString('cube_stars');
+      if (raw != null) map.addAll(json.decode(raw) as Map<String, dynamic>);
+      final prev = (map['$lvl'] as int?) ?? 0;
+      if (s > prev) {
+        map['$lvl'] = s;
+        await prefs.setString('cube_stars', json.encode(map));
+      }
+    } catch (_) {}
+  }
+
+  // ── Undo / тряска / партиклы ────────────────────────────────────────────────
+
+  /// Снимок текущей доски и счётчиков — кладём в стек ДО хода, меняющего доску.
+  void _snapshot() {
+    _undoStack.add((
+      board: [
+        for (final c in _cubes)
+          if (c.state == CubeState.idle ||
+              c.state == CubeState.sliding ||
+              c.state == CubeState.nudging)
+            LevelCube(c.gridPos, c.dir, c.colorIndex),
+      ],
+      taps: taps.value,
+      hammers: hammers.value,
+    ));
+    if (_undoStack.length > _maxUndo) _undoStack.removeAt(0);
+    canUndo.value = true;
+  }
+
+  /// Отменить последний ход: восстановить доску и счётчики из стека. Ракурс
+  /// камеры НЕ трогаем (resetView: false), чтобы не «дёргать» вид.
+  void undo() {
+    if (_undoStack.isEmpty) return;
+    final s = _undoStack.removeLast();
+    _build(level.value,
+        board: s.board,
+        savedTaps: s.taps,
+        savedHammers: s.hammers,
+        resetView: false);
+    canUndo.value = _undoStack.isNotEmpty;
+    Sfx.pop();
+    _haptic(HapticFeedback.lightImpact);
+  }
+
+  /// Полный сброс прогресса (из настроек): стираем сохранёнки и стартуем с 1-го.
+  Future<void> resetProgress() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('cube_level');
+      await prefs.remove('cube_save');
+      await prefs.remove('cube_stars');
+    } catch (_) {}
+    loadLevel(1);
+  }
+
+  void _shake() => _shakeT = _shakeDur;
+
+  void _haptic(void Function() f) {
+    if (Settings.haptics.value) f();
+  }
+
+  /// Короткий разлёт частиц в точке тапа [pos] цветом [color] — «сок» на снятие.
+  void _burst(Offset pos, Color color) {
+    add(ParticleSystemComponent(
+      position: Vector2(pos.dx, pos.dy),
+      priority: 10, // поверх 3D-кадра и под интерфейсом (интерфейс — Flutter)
+      particle: Particle.generate(
+        count: 12,
+        lifespan: 0.5,
+        generator: (i) {
+          final a = _rng.nextDouble() * math.pi * 2;
+          final spd = 70 + _rng.nextDouble() * 150;
+          return AcceleratedParticle(
+            speed: Vector2(math.cos(a), math.sin(a)) * spd,
+            acceleration: Vector2(0, 340), // «гравитация»
+            child: ComputedParticle(
+              renderer: (canvas, particle) {
+                final k = 1 - particle.progress; // 1 → 0
+                canvas.drawCircle(
+                  Offset.zero,
+                  4.5 * k,
+                  Paint()..color = color.withValues(alpha: k),
+                );
+              },
+            ),
+          );
+        },
+      ),
+    ));
+  }
+}

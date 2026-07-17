@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Фон окна запуска/сплэша и окна за Flutter во время инициализации.
+         Брендовый синий (тон фона иконки приложения). Раньше здесь был
+         ?android:colorBackground, который в тёмной теме (Theme.Black) резолвился
+         в ЧЁРНЫЙ — отсюда «чёрный экран с лого» при холодном старте из Recents. -->
+    <color name="launch_bg">#3E639C</color>
+</resources>

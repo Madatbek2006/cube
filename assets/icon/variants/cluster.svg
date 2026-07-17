@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5FB1FF"/><stop offset="1" stop-color="#CFE8FF"/>
+    </linearGradient>
+    <radialGradient id="gGlow" cx="0.5" cy="0.42" r="0.62">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter></defs><rect width="1024" height="1024" fill="url(#bg)"/><rect width="1024" height="1024" fill="url(#gGlow)"/><ellipse cx="512.0" cy="762.0" rx="250" ry="46" fill="#0B3A66" opacity="0.18" filter="url(#soft)"/><g transform="translate(409.812,591.0)"><polygon points="0.00,-118.00 102.19,-59.00 0.00,0.00 -102.19,-59.00" fill="#7FD4C0" stroke="#7FD4C0" stroke-width="16" stroke-linejoin="round"/><polygon points="102.19,59.00 0.00,118.00 0.00,0.00 102.19,-59.00" fill="#2FA187" stroke="#2FA187" stroke-width="16" stroke-linejoin="round"/><polygon points="-102.19,59.00 0.00,118.00 0.00,0.00 -102.19,-59.00" fill="#3FB89C" stroke="#3FB89C" stroke-width="16" stroke-linejoin="round"/></g><g transform="translate(614.188,591.0)"><polygon points="0.00,-118.00 102.19,-59.00 0.00,0.00 -102.19,-59.00" fill="#FFD37A" stroke="#FFD37A" stroke-width="16" stroke-linejoin="round"/><polygon points="102.19,59.00 0.00,118.00 0.00,0.00 102.19,-59.00" fill="#E09A22" stroke="#E09A22" stroke-width="16" stroke-linejoin="round"/><polygon points="-102.19,59.00 0.00,118.00 0.00,0.00 -102.19,-59.00" fill="#F5B63C" stroke="#F5B63C" stroke-width="16" stroke-linejoin="round"/></g><g transform="translate(512.0,506.0)"><polygon points="0.00,-118.00 102.19,-59.00 0.00,0.00 -102.19,-59.00" fill="#FFB49A" stroke="#FFB49A" stroke-width="16" stroke-linejoin="round"/><polygon points="102.19,59.00 0.00,118.00 0.00,0.00 102.19,-59.00" fill="#E85C39" stroke="#E85C39" stroke-width="16" stroke-linejoin="round"/><polygon points="-102.19,59.00 0.00,118.00 0.00,0.00 -102.19,-59.00" fill="#FF8A61" stroke="#FF8A61" stroke-width="16" stroke-linejoin="round"/><g transform="matrix(-1.0219,-0.5900,0.0000,1.1800,0,0)">
+    <polygon points="50.00,4.74 84.68,48.26 65.64,48.26 65.64,105.38 34.36,105.38 34.36,48.26 15.32,48.26" fill="#000000" opacity="0.18"
+             stroke="#000000" stroke-opacity="0.18" stroke-width="4.760000000000001" stroke-linejoin="round"/>
+    <polygon points="50.00,1.00 84.68,44.52 65.64,44.52 65.64,101.64 34.36,101.64 34.36,44.52 15.32,44.52" fill="#FFFFFF"
+             stroke="#FFFFFF" stroke-width="4.760000000000001" stroke-linejoin="round" /></g></g></svg>

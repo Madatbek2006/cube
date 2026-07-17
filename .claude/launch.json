@@ -1,0 +1,38 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "svg-preview",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "7788",
+        "--directory",
+        "assets/images/state"
+      ],
+      "port": 7788
+    },
+    {
+      "name": "flame-3d-web",
+      "runtimeExecutable": "flutter",
+      "runtimeArgs": [
+        "run",
+        "-d",
+        "web-server",
+        "--web-port=8123",
+        "--web-hostname=127.0.0.1"
+      ],
+      "port": 8123
+    },
+    {
+      "name": "tiny3d-museum",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Users/madatbeknematjonov/MyProjects/tiny3d/example && flutter run -d web-server --web-port=8124 --web-hostname=127.0.0.1"
+      ],
+      "port": 8124
+    }
+  ]
+}
