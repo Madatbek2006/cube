@@ -1,0 +1,14 @@
+Copyright (c) 2026 Madatbek Nematjonov. All rights reserved.
+
+This software and its source code (the game "Cubeway") are proprietary and
+confidential. No part of this repository may be copied, modified, distributed,
+sublicensed, published, or used to create derivative works without the prior
+written permission of the copyright holder.
+
+The 3D engine on which this game is built ("tiny3d") is a separate work
+licensed under the MIT License; this proprietary notice applies only to the
+game-specific code and assets contained in this repository.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
