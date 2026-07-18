@@ -1,4 +1,4 @@
-package com.example.cube
+package uz.madatbek.cubeway
 
 import io.flutter.embedding.android.FlutterActivity
 
