@@ -30,6 +30,10 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- GPU-бэкенд tiny3d: включает API flutter_gpu (Impeller). -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableFlutterGPU"
+            android:value="true" />
         <!-- AdMob App ID. СЕЙЧАС ТЕСТОВЫЙ — заменить на боевой перед публикацией.
              Без этой meta-data приложение падает при инициализации рекламы. -->
         <meta-data

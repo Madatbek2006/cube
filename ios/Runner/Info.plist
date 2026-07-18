@@ -29,6 +29,12 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<!-- GPU-бэкенд tiny3d: включает API flutter_gpu (Impeller). Читается при
+	     СТАРТЕ процесса — после правки нужен полный перезапуск, не hot reload. -->
+	<key>FLTEnableFlutterGPU</key>
+	<true/>
+	<key>FLTEnableImpeller</key>
+	<true/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
