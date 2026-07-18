@@ -2,11 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>NSUserTrackingUsageDescription</key>
-	<string>Идентификатор устройства используется, чтобы показывать более релевантную рекламу.</string>
-	<key>GADApplicationIdentifier</key>
-	<!-- AdMob App ID. СЕЙЧАС ТЕСТОВЫЙ — заменить на боевой перед публикацией. -->
-	<string>ca-app-pub-3940256099942544~1458002511</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

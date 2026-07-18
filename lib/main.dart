@@ -1,9 +1,6 @@
-import 'dart:async' show unawaited;
-
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'game/consent.dart';
 import 'game/settings.dart';
 import 'ui/game_screen.dart';
 
@@ -27,13 +24,9 @@ Future<void> main() async {
   } catch (_) {}
   await Settings.load(); // звук/вибро из сохранённых настроек
   runApp(CubeTapApp(initialLevel: initialLevel));
-  // Приватность и реклама — ПОСЛЕ старта UI: нативные окна согласия (UMP) и
-  // трекинга (ATT) должны показываться поверх уже запущенного приложения.
-  // Флоу сам определит платформу (на web/desktop — no-op) и после согласия
-  // включит рекламу (Consent.canRequestAds), которую ждёт BottomBanner.
-  WidgetsBinding.instance.addPostFrameCallback(
-    (_) => unawaited(Consent.initialize()),
-  );
+  // Рекламы в этом релизе нет (SDK убран целиком — см. git-историю:
+  // BottomBanner/Consent + google_mobile_ads/app_tracking_transparency).
+  // Вернуть — revert коммита «убрать рекламу».
 }
 
 class CubeTapApp extends StatelessWidget {

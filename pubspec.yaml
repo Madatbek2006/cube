@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 1.0.0+1000
 
 environment:
   sdk: ^3.10.0
@@ -42,8 +42,8 @@ dependencies:
   audioplayers: ^6.1.0 # SFX (был flame_audio — снят вместе с Flame)
   vector_math: ^2.2.0
   shared_preferences: ^2.3.0
-  google_mobile_ads: ^5.3.1
-  app_tracking_transparency: ^2.0.7
+  # Рекламы в этом релизе нет: google_mobile_ads + app_tracking_transparency
+  # убраны вместе с BottomBanner/Consent (вернуть — revert коммита).
 
 dev_dependencies:
   flutter_test:
@@ -57,8 +57,9 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
 
-# Иконки приложения (см. tool/gen_logo_v2.py — исходники в assets/icon/).
-# Генерация ассетов: python3 tool/gen_logo_v2.py icons  → rsvg-convert в *.png
+# Иконки приложения: фигура УРОВНЯ 1 игры, отрендеренная движком tiny3d
+# (tool/render_app_icons.dart; старый SVG-пайплайн tool/gen_logo_v2.py оставлен
+# для истории). Генерация ассетов: flutter test tool/render_app_icons.dart
 # Раскладка по платформам: dart run flutter_launcher_icons
 flutter_launcher_icons:
   android: true

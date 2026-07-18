@@ -6,7 +6,6 @@ import 'package:tiny3d/engine/engine_view.dart';
 import '../game/cube_visuals.dart' show kCubePalette;
 import '../game/settings.dart';
 import '../game/tap_away_game.dart';
-import 'bottom_banner.dart';
 
 /// ============================================================================
 /// ЭКРАН ИГРЫ: 3D-мир + Flutter-интерфейс поверх
@@ -72,7 +71,6 @@ class _GameScreenState extends State<GameScreen> {
               ],
             ),
           ),
-          const BottomBanner(),
         ],
       ),
     );
@@ -215,14 +213,22 @@ class _LevelPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
       valueListenable: game.level,
+      // FittedBox: на узких экранах пилюля зажата между кнопками верхнего
+      // ряда, и без него «УРОВЕНЬ N» переносился на 2-3 строки. Одна строка
+      // + автоусадка размера шрифта.
       builder: (_, level, _) => _Pill(
-        child: Text(
-          'УРОВЕНЬ $level',
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            color: Color(0xFF1E4E79),
-            letterSpacing: 1.2,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            'УРОВЕНЬ $level',
+            maxLines: 1,
+            softWrap: false,
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF1E4E79),
+              letterSpacing: 1.2,
+            ),
           ),
         ),
       ),
