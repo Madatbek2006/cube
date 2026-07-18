@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="index, follow">
+<title>Cubeway — Политика конфиденциальности</title>
+<style>
+:root{
+  --ground:#EFF4FA; --surface:#FFFFFF; --ink:#20344E; --ink-soft:#5C748F;
+  --accent:#3BB4F6; --accent-ink:#17456E; --rule:rgba(32,52,78,.12);
+  --callout:#E7F2FF; --chip:#E7F2FF; --chip-ink:#1E5A86;
+}
+@media (prefers-color-scheme:dark){
+  :root{ --ground:#0E1428; --surface:#18223C; --ink:#DEEAF8; --ink-soft:#8EA7C6;
+    --accent:#5FC0FF; --accent-ink:#C4E4FF; --rule:rgba(222,234,248,.14);
+    --callout:#152740; --chip:#182B47; --chip-ink:#9FD3F5; }
+}
+:root[data-theme="light"]{ --ground:#EFF4FA; --surface:#FFFFFF; --ink:#20344E;
+  --ink-soft:#5C748F; --accent:#3BB4F6; --accent-ink:#17456E;
+  --rule:rgba(32,52,78,.12); --callout:#E7F2FF; --chip:#E7F2FF; --chip-ink:#1E5A86; }
+:root[data-theme="dark"]{ --ground:#0E1428; --surface:#18223C; --ink:#DEEAF8;
+  --ink-soft:#8EA7C6; --accent:#5FC0FF; --accent-ink:#C4E4FF;
+  --rule:rgba(222,234,248,.14); --callout:#152740; --chip:#182B47; --chip-ink:#9FD3F5; }
+
+*{ box-sizing:border-box; }
+body{ margin:0; background:var(--ground); color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  line-height:1.7; -webkit-font-smoothing:antialiased; }
+.wrap{ max-width:44rem; margin:0 auto; padding:40px 22px 72px; }
+
+.eyebrow{ font-size:.72rem; letter-spacing:.16em; text-transform:uppercase;
+  color:var(--accent-ink); font-weight:700; margin:0 0 10px; }
+h1{ font-size:clamp(1.7rem,4vw,2.3rem); line-height:1.12; letter-spacing:-.02em;
+  margin:0 0 6px; text-wrap:balance; }
+.dates{ color:var(--ink-soft); font-size:.9rem; margin:0 0 26px; }
+
+.callout{ background:var(--callout); border:1px solid var(--rule);
+  border-left:4px solid var(--accent); border-radius:12px;
+  padding:16px 20px; margin:0 0 22px; }
+.callout p{ margin:0; }
+
+.chips{ display:flex; flex-wrap:wrap; gap:8px; margin:0 0 32px; padding:0; list-style:none; }
+.chips li{ background:var(--chip); color:var(--chip-ink); border-radius:999px;
+  padding:6px 14px; font-size:.85rem; font-weight:600; }
+.chips li::before{ content:"✓ "; font-weight:800; }
+
+h2{ font-size:1.12rem; letter-spacing:-.01em; margin:34px 0 8px;
+  padding-top:14px; border-top:1px solid var(--rule); }
+h2:first-of-type{ border-top:0; padding-top:0; }
+p{ margin:0 0 12px; }
+a{ color:var(--accent-ink); text-underline-offset:2px; }
+ul{ margin:0 0 12px; padding-left:1.2em; }
+li{ margin:4px 0; }
+strong{ color:var(--ink); }
+
+.contact{ background:var(--surface); border:1px solid var(--rule);
+  border-radius:14px; padding:18px 22px; margin-top:34px; }
+.contact a{ font-weight:600; }
+footer{ margin-top:34px; color:var(--ink-soft); font-size:.82rem;
+  border-top:1px solid var(--rule); padding-top:16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">Cubeway</p>
+  <h1>Политика конфиденциальности</h1>
+  <p class="dates">Дата вступления в силу: 19 июля 2026 г.</p>
+
+  <div class="callout">
+    <p><strong>Коротко.</strong> Cubeway — офлайн-игра-головоломка. Приложение
+    <strong>не собирает, не передаёт и не продаёт</strong> персональные данные.
+    В нём нет рекламы, аналитики и трекеров, а у самого приложения нет доступа
+    в интернет.</p>
+  </div>
+
+  <ul class="chips">
+    <li>Без сбора данных</li>
+    <li>Без рекламы</li>
+    <li>Без аналитики и трекеров</li>
+    <li>Работает офлайн</li>
+  </ul>
+
+  <h2>Кто мы</h2>
+  <p>Игру Cubeway разрабатывает Madatbek Nematjonov (далее — «мы», «разработчик»). Эта политика
+  объясняет, как приложение обращается с вашими данными.</p>
+
+  <h2>Какие данные обрабатываются</h2>
+  <p>Приложение сохраняет только игровые данные и только
+  <strong>на вашем устройстве</strong>:</p>
+  <ul>
+    <li>номер текущего уровня и прогресс прохождения;</li>
+    <li>состояние незавершённой партии (расположение кубиков);</li>
+    <li>заработанные звёзды по уровням;</li>
+    <li>настройки — звук и вибрация.</li>
+  </ul>
+  <p>Эти данные хранятся штатными средствами операционной системы
+  (SharedPreferences на Android, UserDefaults на iOS), <strong>никуда не
+  отправляются</strong> и остаются только на устройстве. Они удаляются вместе
+  с удалением приложения. У нас нет к ним доступа.</p>
+
+  <h2>Что мы НЕ собираем</h2>
+  <p>Мы не собираем и не запрашиваем: имя, e-mail, номер телефона, геолокацию,
+  контакты, фотографии, идентификаторы устройства или рекламные идентификаторы,
+  а также поведенческую аналитику.</p>
+
+  <h2>Реклама и аналитика</h2>
+  <p>Их нет. В приложении отсутствуют рекламные сети, системы аналитики и
+  сторонние SDK, которые собирали бы данные.</p>
+
+  <h2>Передача третьим лицам</h2>
+  <p>Мы не передаём данные третьим лицам, потому что не собираем их. У приложения
+  нет разрешения на доступ в интернет (на Android разрешение INTERNET не
+  запрашивается) — технически оно не может отправить данные в сеть.</p>
+
+  <h2>Разрешения</h2>
+  <p>Приложение не запрашивает чувствительных разрешений: камера, микрофон,
+  геолокация, контакты, доступ к файлам. Звук воспроизводится локально;
+  вибрация используется как тактильный отклик.</p>
+
+  <h2>Дети</h2>
+  <p>Игра подходит для всех возрастов. Поскольку мы не собираем никаких
+  персональных данных, приложение не собирает данные и от детей. Мы соблюдаем
+  применимые требования к детским приложениям, включая COPPA и GDPR-K.</p>
+
+  <h2>Магазины приложений</h2>
+  <p>Приложение распространяется через Google Play и App Store. Сами эти площадки
+  могут собирать данные об установках и работе приложения согласно своим
+  политикам — они действуют независимо от нас:</p>
+  <ul>
+    <li>Google Play: <a href="https://policies.google.com/privacy">policies.google.com/privacy</a></li>
+    <li>Apple: <a href="https://www.apple.com/legal/privacy/">apple.com/legal/privacy</a></li>
+  </ul>
+
+  <h2>Изменения политики</h2>
+  <p>Мы можем время от времени обновлять эту политику. Актуальная версия всегда
+  доступна по этому адресу, а дата вступления в силу указана вверху страницы.</p>
+
+  <div class="contact">
+    <p style="margin:0 0 4px"><strong>Контакты</strong></p>
+    <p style="margin:0">По вопросам о конфиденциальности:
+    <a href="mailto:info.madatbek@gmail.com">info.madatbek@gmail.com</a></p>
+  </div>
+
+  <footer>© 2026 Madatbek Nematjonov. Cubeway.</footer>
+</div>
+</body>
+</html>
