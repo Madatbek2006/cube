@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import 'package:audioplayers/audioplayers.dart';
 
 /// ============================================================================
@@ -60,8 +62,9 @@ class Sfx {
         _pools[entry.key] = players;
         _next[entry.key] = 0;
       }
-    } catch (_) {
+    } catch (e, st) {
       // Не удалось поднять пулы — играем без звука (см. _play).
+      debugPrint('Sfx.preload failed: $e\n$st');
     } finally {
       _loading = false;
     }
@@ -79,15 +82,23 @@ class Sfx {
     final i = (_next[file] ?? 0) % pool.length;
     _next[file] = i + 1;
     final player = pool[i];
-    // Fire-and-forget: не ждём и гасим любые ошибки. Перематываем в начало и
-    // запускаем заново — источник уже загружен (low-latency).
+    // Fire-and-forget: не ждём и гасим любые ошибки. Источник уже загружен.
+    //
+    // ВАЖНО: НЕ вызываем seek() — в режиме lowLatency бэкенд Android — SoundPool,
+    // а его seek() ждёт события onSeekComplete, которое SoundPool НИКОГДА не шлёт
+    // (оно есть только у MediaPlayer). Итог: seek() висит 30 c, падает по
+    // таймауту, resume() не доходит — звук пропадает. Вместо перемотки делаем
+    // stop() (обнуляет stream у SoundPool), тогда resume() запускает семпл
+    // заново с начала. setVolume — до resume: SoundPool.play() читает громкость
+    // в момент старта.
     () async {
       try {
+        await player.stop();
         await player.setVolume(volume);
-        await player.seek(Duration.zero);
         await player.resume();
-      } catch (_) {
+      } catch (e) {
         // Автоплей заблокирован / кодек недоступен — просто без звука.
+        debugPrint('Sfx._play($file) failed: $e');
       }
     }();
   }
