@@ -89,6 +89,8 @@ flutter:
   # Процедурно сгенерированные звуковые эффекты (см. tool/gen_sfx.dart).
   assets:
     - assets/audio/
+    # Герой главного экрана — кубик уровня 1 (он же foreground иконки).
+    - assets/icon/foreground.png
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

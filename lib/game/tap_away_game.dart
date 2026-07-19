@@ -24,6 +24,7 @@ import 'cube_entity.dart';
 import 'cube_visuals.dart';
 import 'directions.dart';
 import 'level_generator.dart';
+import 'progress.dart';
 import 'settings.dart';
 import 'sfx.dart';
 
@@ -52,37 +53,37 @@ class TapAwayGame extends Engine3D {
   /// (замер на эмуляторе API36, 4 ядра: сцена ~4 мс из 16.6 при 1080, 2 потока),
   /// так что 60 FPS держатся на обоих путях.
   static GraphicsSettings _puzzleGraphics() => GraphicsSettings(
-        resolutionHeight: 1080,
-        filterQuality: FilterQuality.high,
-        // Плоское затенение вместо Гуро: грани куба плоские (одна нормаль на все
-        // 3 вершины), а точечных ламп в сцене нет — значит свет одинаков во всех
-        // вершинах грани, и Гуро даёт ТУ ЖЕ картинку, но считает свет втрое чаще.
-        // Flat — идентичный результат дешевле.
-        shadingMode: ShadingMode.flat,
-        fovY: 42 * math.pi / 180,
-        near: 0.1,
-        far: 400,
-        ambient: 0.56,
-        sunWeight: 0.46,
-        sunDirection: Vector3(-0.45, -1.0, -0.55),
-        backgroundTop: const Color(0xFF6CB8FF),
-        backgroundBottom: const Color(0xFFDDEFFF),
-        // Сияние в верхней трети и лёгкая виньетка: фон перестаёт быть плоской
-        // «заливкой», взгляд собирается к фигуре. Считается один раз (фон
-        // предвычислен), на стоимость кадра не влияет.
-        backgroundGlow: 0.30,
-        backgroundVignette: 0.16,
-        // Билинейная фильтрация: грани кубиков перестают «пикселить» на
-        // скруглениях и стрелках (мипы атласу не включаем: глубокие уровни
-        // смешивали бы соседние ячейки, а кубики и так всегда близко к камере).
-        textureFilter: TextureFilter.bilinear,
-        // GPU-бэкенд (flutter_gpu/Impeller): кадр рисуется аппаратно, минуя
-        // CPU-растеризатор. Требует флагов в манифестах платформ
-        // (macOS/iOS Info.plist FLTEnableImpeller+FLTEnableFlutterGPU,
-        // Android EnableFlutterGPU). Где GPU недоступен (web, нет флагов,
-        // старое устройство) — движок сам тихо откатывается на CPU-путь.
-        renderBackend: RenderBackend.gpu,
-      );
+    resolutionHeight: 1080,
+    filterQuality: FilterQuality.high,
+    // Плоское затенение вместо Гуро: грани куба плоские (одна нормаль на все
+    // 3 вершины), а точечных ламп в сцене нет — значит свет одинаков во всех
+    // вершинах грани, и Гуро даёт ТУ ЖЕ картинку, но считает свет втрое чаще.
+    // Flat — идентичный результат дешевле.
+    shadingMode: ShadingMode.flat,
+    fovY: 42 * math.pi / 180,
+    near: 0.1,
+    far: 400,
+    ambient: 0.56,
+    sunWeight: 0.46,
+    sunDirection: Vector3(-0.45, -1.0, -0.55),
+    backgroundTop: const Color(0xFF6CB8FF),
+    backgroundBottom: const Color(0xFFDDEFFF),
+    // Сияние в верхней трети и лёгкая виньетка: фон перестаёт быть плоской
+    // «заливкой», взгляд собирается к фигуре. Считается один раз (фон
+    // предвычислен), на стоимость кадра не влияет.
+    backgroundGlow: 0.30,
+    backgroundVignette: 0.16,
+    // Билинейная фильтрация: грани кубиков перестают «пикселить» на
+    // скруглениях и стрелках (мипы атласу не включаем: глубокие уровни
+    // смешивали бы соседние ячейки, а кубики и так всегда близко к камере).
+    textureFilter: TextureFilter.bilinear,
+    // GPU-бэкенд (flutter_gpu/Impeller): кадр рисуется аппаратно, минуя
+    // CPU-растеризатор. Требует флагов в манифестах платформ
+    // (macOS/iOS Info.plist FLTEnableImpeller+FLTEnableFlutterGPU,
+    // Android EnableFlutterGPU). Где GPU недоступен (web, нет флагов,
+    // старое устройство) — движок сам тихо откатывается на CPU-путь.
+    renderBackend: RenderBackend.gpu,
+  );
 
   final int initialLevel;
 
@@ -101,7 +102,8 @@ class TapAwayGame extends Engine3D {
   final Set<CubeEntity> _aoDirty = {};
 
   /// Ключ SharedPreferences под сохранённую незавершённую партию (доску).
-  static const String _saveKey = 'cube_save';
+  /// Единый источник ключей — Progress (его же читают экраны-меню).
+  static const String _saveKey = Progress.kSaveKey;
 
   // ── Орбитальная камера ────────────────────────────────────────────────────
   // «Вертикальная» орбита (как в 3D-редакторах): горизонталь — рыскание вокруг
@@ -109,7 +111,8 @@ class TapAwayGame extends Engine3D {
   // управление не зеркалится. Наклон ограничен у самого полюса (±_maxPitch), но
   // это ~87° — можно смотреть почти отвесно, прежней «стены» нет.
   static const double _sensitivity = 0.0072; // рад на пиксель драга
-  static const double _fitMargin = 1.24; // запас, чтобы кластер не упирался в края
+  static const double _fitMargin =
+      1.24; // запас, чтобы кластер не упирался в края
   static const double _minDist = 5; // ближе не подъезжаем даже к мелким уровням
   static const double _maxPitch = 1.52; // ≈87°, вплотную к полюсу
   double _orbitYaw = 0.65;
@@ -134,7 +137,8 @@ class TapAwayGame extends Engine3D {
   // Сцена статична бОльшую часть времени (игрок думает). Растеризуем кадр только
   // когда что-то изменилось; иначе движок показывает последний готовый кадр.
   bool _needsRender = true; // вычисляется в _updateGame
-  bool _forceRender = true; // разовая принудительная перерисовка (старт/уровень)
+  bool _forceRender =
+      true; // разовая принудительная перерисовка (старт/уровень)
 
   /// Радиус описанной сферы кластера — из него каждый кадр считаем дистанцию
   /// орбиты так, чтобы вся фигура влезала по МЕНЬШЕЙ стороне вьюпорта.
@@ -195,12 +199,12 @@ class TapAwayGame extends Engine3D {
 
   @override
   Camera3D createCamera(World scene) => Camera3D.free(
-        eye: Vector3(0, 4, 10),
-        lookAt: Vector3.zero(),
-        fovY: graphics.fovY,
-        near: graphics.near,
-        far: graphics.far,
-      );
+    eye: Vector3(0, 4, 10),
+    lookAt: Vector3.zero(),
+    fovY: graphics.fovY,
+    near: graphics.near,
+    far: graphics.far,
+  );
 
   /// Построить уровень [n] с нуля (обнуляет прогресс уровня; используется и для
   /// рестарта — генератор детерминирован по номеру, уровень будет тем же).
@@ -218,11 +222,13 @@ class TapAwayGame extends Engine3D {
   /// кубики из [board]; если он null — ставим всю сгенерированную фигуру (свежий
   /// уровень). При восстановлении [board] — сохранённая доска (кубики могли
   /// сдвинуться к преградам), поэтому храним её целиком, а не «снятые клетки».
-  void _build(int n,
-      {List<LevelCube>? board,
-      int? savedTaps,
-      int? savedHammers,
-      bool resetView = true}) {
+  void _build(
+    int n, {
+    List<LevelCube>? board,
+    int? savedTaps,
+    int? savedHammers,
+    bool resetView = true,
+  }) {
     final data = LevelGenerator.generate(n, paletteSize: kCubePalette.length);
     final cubes = board ?? data.cubes;
     _cubes.clear();
@@ -242,13 +248,17 @@ class TapAwayGame extends Engine3D {
       maxY = math.max(maxY, y);
       maxZ = math.max(maxZ, z);
     }
-    final cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
+    final cx = (minX + maxX) / 2,
+        cy = (minY + maxY) / 2,
+        cz = (minZ + maxZ) / 2;
 
     var radius = 1.0;
     for (final c in data.cubes) {
       final (x, y, z) = c.pos;
       radius = math.max(
-          radius, Vector3(x - cx, y - cy, z - cz).length + 0.87); // +полудиаг.
+        radius,
+        Vector3(x - cx, y - cy, z - cz).length + 0.87,
+      ); // +полудиаг.
     }
 
     // Занятость собираем ДО создания сущностей: AO каждого кубика зависит от
@@ -256,14 +266,16 @@ class TapAwayGame extends Engine3D {
     final occSet = <GridPos>{for (final c in cubes) c.pos};
     for (final c in cubes) {
       final (x, y, z) = c.pos;
-      _cubes.add(CubeEntity(
-        gridPos: c.pos,
-        dir: c.dir,
-        colorIndex: c.colorIndex,
-        basePos: Vector3(x - cx, y - cy, z - cz),
-        mesh: _aoMeshFor(c.pos, c.dir, occupied: occSet.contains),
-        material: _materials[c.colorIndex],
-      ));
+      _cubes.add(
+        CubeEntity(
+          gridPos: c.pos,
+          dir: c.dir,
+          colorIndex: c.colorIndex,
+          basePos: Vector3(x - cx, y - cy, z - cz),
+          mesh: _aoMeshFor(c.pos, c.dir, occupied: occSet.contains),
+          material: _materials[c.colorIndex],
+        ),
+      );
       _occupied[c.pos] = _cubes.last;
     }
 
@@ -316,6 +328,11 @@ class TapAwayGame extends Engine3D {
       if (raw == null) return false;
       final map = json.decode(raw) as Map<String, dynamic>;
       final n = map['level'] as int;
+      // Сохранёнка относится к ДРУГОМУ уровню — игрок явно выбрал с карты не
+      // тот уровень, где прервался. Стартуем выбранный с нуля; сохранёнка
+      // остаётся в prefs и подхватится при возврате в «свой» уровень (пока её
+      // не перезапишет автосейв нового — слот один, живёт последняя партия).
+      if (n != initialLevel) return false;
       final board = <LevelCube>[
         for (final c in (map['board'] as List))
           LevelCube(
@@ -325,10 +342,12 @@ class TapAwayGame extends Engine3D {
           ),
       ];
       if (board.isEmpty) return false; // восстанавливать нечего
-      _build(n,
-          board: board,
-          savedTaps: map['taps'] as int?,
-          savedHammers: map['hammers'] as int?);
+      _build(
+        n,
+        board: board,
+        savedTaps: map['taps'] as int?,
+        savedHammers: map['hammers'] as int?,
+      );
       return true;
     } catch (_) {
       return false; // битый/несовместимый сейв — просто начинаем уровень
@@ -552,16 +571,28 @@ class TapAwayGame extends Engine3D {
   void onTapUp(TapUpDetails details) {
     if (!loaded || won.value || size.x <= 0 || size.y <= 0) return;
     final p = details.localPosition;
-    final ray =
-        Ray3D.fromScreen(camera3d, size.x / size.y, p.dx, p.dy, size.x, size.y);
+    final ray = Ray3D.fromScreen(
+      camera3d,
+      size.x / size.y,
+      p.dx,
+      p.dy,
+      size.x,
+      size.y,
+    );
 
     CubeEntity? hit;
     var best = double.infinity;
     for (final c in _cubes) {
       if (!c.tappable) continue;
       final b = c.obj.worldBounds;
-      final t =
-          ray.intersectBox(b.min.x, b.max.x, b.min.y, b.max.y, b.min.z, b.max.z);
+      final t = ray.intersectBox(
+        b.min.x,
+        b.max.x,
+        b.min.y,
+        b.max.y,
+        b.min.z,
+        b.max.z,
+      );
       if (t != null && t < best) {
         best = t;
         hit = c;
@@ -590,7 +621,8 @@ class TapAwayGame extends Engine3D {
       _occupied.remove(hit.gridPos);
       _markAoDirtyAround(hit.gridPos); // соседи «раскрылись» — обновить их AO
       hit.startFly(clearance: _flyClearance(hit));
-      hit.obj.mesh = _plainMeshes[hit.dir]!; // в полёте углы уже ничто не зажимает
+      hit.obj.mesh =
+          _plainMeshes[hit.dir]!; // в полёте углы уже ничто не зажимает
       remaining.value--;
       _burst(p, kCubePalette[hit.colorIndex]);
       Sfx.pop();
@@ -698,36 +730,42 @@ class TapAwayGame extends Engine3D {
   Mesh _aoMeshFor(GridPos pos, Dir6 dir, {bool Function(GridPos)? occupied}) {
     final occ = occupied ?? _occupied.containsKey;
     final (px, py, pz) = pos;
-    return buildCubeMesh(dir: dir, ao: (corner, normal) {
-      final nx = normal.x.round(), ny = normal.y.round(), nz = normal.z.round();
-      // Клетка слоя сразу ЗА гранью (если она занята, грань прижата к соседу и
-      // всё равно не видна — значение AO там неважно).
-      final lx = px + nx, ly = py + ny, lz = pz + nz;
-      // Смещения к двум рёберным соседям угла — по осям, поперечным нормали,
-      // в сторону знака соответствующей компоненты угла.
-      final sxv = corner.x > 0 ? 1 : -1;
-      final syv = corner.y > 0 ? 1 : -1;
-      final szv = corner.z > 0 ? 1 : -1;
-      int s1x = 0, s1y = 0, s1z = 0, s2x = 0, s2y = 0, s2z = 0;
-      if (nx != 0) {
-        s1y = syv;
-        s2z = szv;
-      } else if (ny != 0) {
-        s1x = sxv;
-        s2z = szv;
-      } else {
-        s1x = sxv;
-        s2y = syv;
-      }
-      final side1 = occ((lx + s1x, ly + s1y, lz + s1z));
-      final side2 = occ((lx + s2x, ly + s2y, lz + s2z));
-      final diag = occ((lx + s1x + s2x, ly + s1y + s2y, lz + s1z + s2z));
-      // Оба рёберных соседа на месте — угол зажат полностью (диагональную
-      // клетку из него уже не видно, считаем максимум затемнения).
-      final n =
-          side1 && side2 ? 3 : (side1 ? 1 : 0) + (side2 ? 1 : 0) + (diag ? 1 : 0);
-      return _aoLevels[n];
-    });
+    return buildCubeMesh(
+      dir: dir,
+      ao: (corner, normal) {
+        final nx = normal.x.round(),
+            ny = normal.y.round(),
+            nz = normal.z.round();
+        // Клетка слоя сразу ЗА гранью (если она занята, грань прижата к соседу и
+        // всё равно не видна — значение AO там неважно).
+        final lx = px + nx, ly = py + ny, lz = pz + nz;
+        // Смещения к двум рёберным соседям угла — по осям, поперечным нормали,
+        // в сторону знака соответствующей компоненты угла.
+        final sxv = corner.x > 0 ? 1 : -1;
+        final syv = corner.y > 0 ? 1 : -1;
+        final szv = corner.z > 0 ? 1 : -1;
+        int s1x = 0, s1y = 0, s1z = 0, s2x = 0, s2y = 0, s2z = 0;
+        if (nx != 0) {
+          s1y = syv;
+          s2z = szv;
+        } else if (ny != 0) {
+          s1x = sxv;
+          s2z = szv;
+        } else {
+          s1x = sxv;
+          s2y = syv;
+        }
+        final side1 = occ((lx + s1x, ly + s1y, lz + s1z));
+        final side2 = occ((lx + s2x, ly + s2y, lz + s2z));
+        final diag = occ((lx + s1x + s2x, ly + s1y + s2y, lz + s1z + s2z));
+        // Оба рёберных соседа на месте — угол зажат полностью (диагональную
+        // клетку из него уже не видно, считаем максимум затемнения).
+        final n = side1 && side2
+            ? 3
+            : (side1 ? 1 : 0) + (side2 ? 1 : 0) + (diag ? 1 : 0);
+        return _aoLevels[n];
+      },
+    );
   }
 
   /// Пометить кубики вокруг клетки [p] (26 соседей + сама клетка) на перезапе-
@@ -824,7 +862,8 @@ class TapAwayGame extends Engine3D {
     _occupied.remove(cube.gridPos);
     _markAoDirtyAround(cube.gridPos); // соседи «раскрылись» — обновить их AO
     cube.startSmash();
-    cube.obj.mesh = _plainMeshes[cube.dir]!; // разбитый летит без запечённых теней
+    cube.obj.mesh =
+        _plainMeshes[cube.dir]!; // разбитый летит без запечённых теней
     remaining.value--;
     hammers.value--;
     taps.value++;
@@ -841,8 +880,9 @@ class TapAwayGame extends Engine3D {
     // Звёзды по числу тапов: 3 — идеально (по тапу на кубик), 2 — с запасом, 1 —
     // просто пройдено. «Пар» = размер уровня (минимум тапов для очистки).
     final par = total.value;
-    stars.value =
-        taps.value <= par ? 3 : (taps.value <= (par * 1.6).ceil() ? 2 : 1);
+    stars.value = taps.value <= par
+        ? 3
+        : (taps.value <= (par * 1.6).ceil() ? 2 : 1);
     unawaited(_saveStars(level.value, stars.value));
     Sfx.win();
     _saveProgress(level.value + 1);
@@ -851,7 +891,10 @@ class TapAwayGame extends Engine3D {
 
   Future<void> _saveProgress(int nextLevel) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt('cube_level', nextLevel);
+    // Прогресс только растёт: с карты можно переиграть старый уровень, и его
+    // победа не должна откатывать максимальный открытый уровень назад.
+    final current = prefs.getInt(Progress.kLevelKey) ?? 1;
+    if (nextLevel > current) await prefs.setInt(Progress.kLevelKey, nextLevel);
   }
 
   /// Лучшие звёзды по уровням: JSON-словарь `{ "уровень": звёзды }` в prefs.
@@ -859,12 +902,12 @@ class TapAwayGame extends Engine3D {
     try {
       final prefs = await SharedPreferences.getInstance();
       final map = <String, dynamic>{};
-      final raw = prefs.getString('cube_stars');
+      final raw = prefs.getString(Progress.kStarsKey);
       if (raw != null) map.addAll(json.decode(raw) as Map<String, dynamic>);
       final prev = (map['$lvl'] as int?) ?? 0;
       if (s > prev) {
         map['$lvl'] = s;
-        await prefs.setString('cube_stars', json.encode(map));
+        await prefs.setString(Progress.kStarsKey, json.encode(map));
       }
     } catch (_) {}
   }
@@ -893,11 +936,13 @@ class TapAwayGame extends Engine3D {
   void undo() {
     if (_undoStack.isEmpty) return;
     final s = _undoStack.removeLast();
-    _build(level.value,
-        board: s.board,
-        savedTaps: s.taps,
-        savedHammers: s.hammers,
-        resetView: false);
+    _build(
+      level.value,
+      board: s.board,
+      savedTaps: s.taps,
+      savedHammers: s.hammers,
+      resetView: false,
+    );
     canUndo.value = _undoStack.isNotEmpty;
     Sfx.pop();
     _haptic(HapticFeedback.lightImpact);
@@ -907,9 +952,9 @@ class TapAwayGame extends Engine3D {
   Future<void> resetProgress() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('cube_level');
-      await prefs.remove('cube_save');
-      await prefs.remove('cube_stars');
+      await prefs.remove(Progress.kLevelKey);
+      await prefs.remove(Progress.kSaveKey);
+      await prefs.remove(Progress.kStarsKey);
     } catch (_) {}
     loadLevel(1);
   }
@@ -960,8 +1005,9 @@ class _BurstSystem extends Component {
     for (var i = 0; i < 12; i++) {
       final a = rng.nextDouble() * math.pi * 2;
       final spd = 70 + rng.nextDouble() * 150;
-      _sparks.add(_Spark(
-          pos.dx, pos.dy, math.cos(a) * spd, math.sin(a) * spd, color));
+      _sparks.add(
+        _Spark(pos.dx, pos.dy, math.cos(a) * spd, math.sin(a) * spd, color),
+      );
     }
   }
 

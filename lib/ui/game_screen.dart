@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:tiny3d/engine/engine_view.dart';
 
 import '../game/cube_visuals.dart' show kCubePalette;
+import '../game/progress.dart';
 import '../game/settings.dart';
 import '../game/tap_away_game.dart';
+import 'style.dart';
 
 /// ============================================================================
 /// ЭКРАН ИГРЫ: 3D-мир + Flutter-интерфейс поверх
@@ -35,49 +37,54 @@ class _GameScreenState extends State<GameScreen> {
     // управления по бокам (в пустых полях), центр фигуры полностью открыт.
     final isLandscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
-    return Scaffold(
-      // Игра занимает всё пространство над рекламным баннером; баннер прижат
-      // к низу (на web/desktop схлопывается в ноль, на мобиле резервирует высоту).
-      body: Column(
-        children: [
-          Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Engine3DView(engine: game),
-                SafeArea(
-                  bottom:
-                      false, // низ отдаём баннеру, чтобы не задваивать отступ
-                  // left/right/top по умолчанию true → в ландшафте боковые вырезы
-                  // (камера/челка сбоку) не перекрывают угловые кластеры HUD.
-                  child: Padding(
-                    // В ландшафте отступы меньше — рельсы жмутся к самым краям.
-                    padding: EdgeInsets.symmetric(
-                      horizontal: isLandscape ? 6 : 14,
-                      vertical: isLandscape ? 6 : 10,
-                    ),
-                    child: isLandscape
-                        ? _LandscapeHud(game: game)
-                        : Column(
-                            children: [
-                              _TopBar(game: game),
-                              const Spacer(),
-                              _BottomHud(game: game),
-                            ],
-                          ),
-                  ),
+    // Тёмные иконки системных панелей поверх светлой сцены (см. style.dart).
+    return AnnotatedRegion(
+      value: kSystemUiStyle,
+      child: Scaffold(
+        // Движок рисует кадр на весь экран, HUD — поверх в Stack. (Раньше здесь был
+        // Column [Expanded(Stack), BottomBanner]; рекламный баннер убран —
+        // feat: remove ads — осталась чистая раскладка на весь экран.)
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            Engine3DView(engine: game),
+            SafeArea(
+              // Все стороны включены: на Android 15+ приложение рисуется
+              // edge-to-edge ПОД системными панелями, поэтому HUD надо отодвинуть
+              // от статус-бара (верх), кнопок навигации (низ) и боковых вырезов
+              // камеры/чёлки в ландшафте (лево/право) — иначе панели налезают на
+              // угловые кластеры HUD. (Прежний bottom:false был из-за баннера,
+              // занимавшего низ; баннера больше нет.)
+              child: Padding(
+                // В ландшафте отступы меньше — рельсы жмутся к самым краям.
+                padding: EdgeInsets.symmetric(
+                  horizontal: isLandscape ? 6 : 14,
+                  vertical: isLandscape ? 6 : 10,
                 ),
-                _WinOverlay(game: game),
-              ],
+                child: isLandscape
+                    ? _LandscapeHud(game: game)
+                    : Column(
+                        children: [
+                          _TopBar(game: game),
+                          const Spacer(),
+                          _BottomHud(game: game),
+                        ],
+                      ),
+              ),
             ),
-          ),
-        ],
+            _WinOverlay(game: game),
+          ],
+        ),
       ),
     );
   }
 }
 
-// ── Верхняя панель: рестарт, уровень + прогресс, счётчик кубиков ─────────────
+// ── Верхняя панель: кнопки + этажом ниже «уровень + прогресс» ────────────────
+//
+// Два этажа: с кнопкой «назад» элементов стало шесть, и в один ряд на узких
+// экранах пилюля «УРОВЕНЬ N» сжималась FittedBox'ом до нечитаемости. Теперь
+// ряд кнопок сверху, а пилюля с прогресс-баром — по центру под ним.
 
 class _TopBar extends StatelessWidget {
   const _TopBar({required this.game});
@@ -86,21 +93,38 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
       children: [
-        _RoundButton(icon: Icons.refresh_rounded, onTap: game.restartLevel),
-        const SizedBox(width: 10),
-        // Undo — активна, только когда есть что отменять.
-        ValueListenableBuilder<bool>(
-          valueListenable: game.canUndo,
-          builder: (_, can, _) => _RoundButton(
-            icon: Icons.undo_rounded,
-            onTap: can ? game.undo : null,
-          ),
+        Row(
+          children: [
+            // Назад — на карту уровней (экран игры всегда открыт поверх неё).
+            RoundButton(
+              icon: Icons.arrow_back_rounded,
+              onTap: () => Navigator.maybePop(context),
+            ),
+            const SizedBox(width: 10),
+            RoundButton(icon: Icons.refresh_rounded, onTap: game.restartLevel),
+            const SizedBox(width: 10),
+            // Undo — активна, только когда есть что отменять.
+            ValueListenableBuilder<bool>(
+              valueListenable: game.canUndo,
+              builder: (_, can, _) => RoundButton(
+                icon: Icons.undo_rounded,
+                onTap: can ? game.undo : null,
+              ),
+            ),
+            const Spacer(),
+            RoundButton(
+              icon: Icons.settings_rounded,
+              onTap: () => showGameSettings(context, game: game),
+            ),
+            const SizedBox(width: 10),
+            _RemainingPill(game: game),
+          ],
         ),
-        const SizedBox(width: 10),
-        Expanded(
+        const SizedBox(height: 10),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 240),
           child: Column(
             children: [
               _LevelPill(game: game),
@@ -109,13 +133,6 @@ class _TopBar extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(width: 10),
-        _RoundButton(
-          icon: Icons.settings_rounded,
-          onTap: () => showGameSettings(context, game),
-        ),
-        const SizedBox(width: 10),
-        _RemainingPill(game: game),
       ],
     );
   }
@@ -153,28 +170,33 @@ class _LandscapeHud extends StatelessWidget {
           alignment: Alignment.topRight,
           child: _LevelPill(game: game),
         ),
-        // Левый рельс: рестарт / отмена / настройки — в пустом левом поле.
+        // Левый рельс: назад / рестарт / отмена / настройки — в пустом левом поле.
         Align(
           alignment: const Alignment(-1, 0.3),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _RoundButton(
+              RoundButton(
+                icon: Icons.arrow_back_rounded,
+                onTap: () => Navigator.maybePop(context),
+              ),
+              const SizedBox(height: 12),
+              RoundButton(
                 icon: Icons.refresh_rounded,
                 onTap: game.restartLevel,
               ),
               const SizedBox(height: 12),
               ValueListenableBuilder<bool>(
                 valueListenable: game.canUndo,
-                builder: (_, can, _) => _RoundButton(
+                builder: (_, can, _) => RoundButton(
                   icon: Icons.undo_rounded,
                   onTap: can ? game.undo : null,
                 ),
               ),
               const SizedBox(height: 12),
-              _RoundButton(
+              RoundButton(
                 icon: Icons.settings_rounded,
-                onTap: () => showGameSettings(context, game),
+                onTap: () => showGameSettings(context, game: game),
               ),
             ],
           ),
@@ -216,7 +238,7 @@ class _LevelPill extends StatelessWidget {
       // FittedBox: на узких экранах пилюля зажата между кнопками верхнего
       // ряда, и без него «УРОВЕНЬ N» переносился на 2-3 строки. Одна строка
       // + автоусадка размера шрифта.
-      builder: (_, level, _) => _Pill(
+      builder: (_, level, _) => Pill(
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
@@ -245,7 +267,7 @@ class _RemainingPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
       valueListenable: game.remaining,
-      builder: (_, left, _) => _Pill(
+      builder: (_, left, _) => Pill(
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -350,12 +372,9 @@ class _ZoomControls extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _RoundButton(icon: Icons.add_rounded, onTap: () => game.zoomBy(0.82)),
+        RoundButton(icon: Icons.add_rounded, onTap: () => game.zoomBy(0.82)),
         const SizedBox(height: 10),
-        _RoundButton(
-          icon: Icons.remove_rounded,
-          onTap: () => game.zoomBy(1.22),
-        ),
+        RoundButton(icon: Icons.remove_rounded, onTap: () => game.zoomBy(1.22)),
       ],
     );
   }
@@ -377,7 +396,7 @@ class _HintOrBanner extends StatelessWidget {
         listenable: Listenable.merge([game.taps, game.level, game.hammerArmed]),
         builder: (_, _) {
           if (game.hammerArmed.value) {
-            return const _Pill(
+            return const Pill(
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -399,7 +418,7 @@ class _HintOrBanner extends StatelessWidget {
           return AnimatedOpacity(
             duration: const Duration(milliseconds: 400),
             opacity: showTutorial ? 1 : 0,
-            child: const _Pill(
+            child: const Pill(
               child: Text(
                 'Тапай по кубикам — они вылетают по стрелке.\nВодú пальцем, чтобы крутить фигуру',
                 textAlign: TextAlign.center,
@@ -538,88 +557,125 @@ class _WinContentState extends State<_WinContent>
             ),
           ),
         ),
-        Center(
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 36),
-            padding: const EdgeInsets.fromLTRB(28, 26, 28, 24),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(28),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x552266AA),
-                  blurRadius: 30,
-                  offset: Offset(0, 12),
+        // Карточка победы — единственный HUD-элемент вне корневого SafeArea
+        // (скрим и конфетти под ней намеренно полноэкранные). Даём ей свой
+        // SafeArea, чтобы кнопка «ДАЛЬШЕ» не уходила под кнопки навигации на
+        // низких ландшафтных экранах; SingleChildScrollView страхует от
+        // переполнения по высоте при крупном системном шрифте.
+        SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              child: Container(
+                margin: const EdgeInsets.symmetric(
+                  horizontal: 36,
+                  vertical: 16,
                 ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.celebration_rounded,
-                  size: 44,
-                  color: Color(0xFFFF9F2E),
-                ),
-                const SizedBox(height: 10),
-                ValueListenableBuilder<int>(
-                  valueListenable: widget.game.stars,
-                  builder: (_, s, _) => _StarsRow(count: s),
-                ),
-                const SizedBox(height: 12),
-                ValueListenableBuilder<int>(
-                  valueListenable: widget.game.level,
-                  builder: (_, level, _) => Text(
-                    'Уровень $level пройден!',
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF1E4E79),
+                padding: const EdgeInsets.fromLTRB(28, 26, 28, 24),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(28),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x552266AA),
+                      blurRadius: 30,
+                      offset: Offset(0, 12),
                     ),
-                  ),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                ValueListenableBuilder<int>(
-                  valueListenable: widget.game.taps,
-                  builder: (_, taps, _) => Text(
-                    'Тапов: $taps',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF1E4E79).withValues(alpha: 0.6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.celebration_rounded,
+                      size: 44,
+                      color: Color(0xFFFF9F2E),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: widget.game.nextLevel,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF57CE6B),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 40,
-                      vertical: 16,
+                    const SizedBox(height: 10),
+                    ValueListenableBuilder<int>(
+                      valueListenable: widget.game.stars,
+                      builder: (_, s, _) => StarsRow(count: s),
                     ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'ДАЛЬШЕ',
-                        style: TextStyle(
-                          fontSize: 18,
+                    const SizedBox(height: 12),
+                    ValueListenableBuilder<int>(
+                      valueListenable: widget.game.level,
+                      builder: (_, level, _) => Text(
+                        'Уровень $level пройден!',
+                        style: const TextStyle(
+                          fontSize: 24,
                           fontWeight: FontWeight.w800,
-                          letterSpacing: 1.1,
+                          color: Color(0xFF1E4E79),
                         ),
                       ),
-                      SizedBox(width: 6),
-                      Icon(Icons.play_arrow_rounded, size: 26),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 6),
+                    ValueListenableBuilder<int>(
+                      valueListenable: widget.game.taps,
+                      builder: (_, taps, _) => Text(
+                        'Тапов: $taps',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF1E4E79).withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    // FittedBox: на узких экранах ряд из двух кнопок шире
+                    // карточки (margin 36×2 + padding 28×2) — мягко ужимаем.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // На карту уровней: скрим оверлея перекрывает HUD (и
+                          // кнопку «назад» в нём) — выход прямо с карточки.
+                          OutlinedButton(
+                            onPressed: () => Navigator.maybePop(context),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF1E4E79),
+                              side: const BorderSide(color: Color(0x331E4E79)),
+                              padding: const EdgeInsets.all(12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                            ),
+                            child: const Icon(Icons.map_rounded, size: 28),
+                          ),
+                          const SizedBox(width: 12),
+                          FilledButton(
+                            onPressed: widget.game.nextLevel,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF57CE6B),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 22,
+                                vertical: 16,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'ДАЛЬШЕ',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.1,
+                                  ),
+                                ),
+                                SizedBox(width: 6),
+                                Icon(Icons.play_arrow_rounded, size: 26),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -702,156 +758,83 @@ class _ConfettiPainter extends CustomPainter {
   bool shouldRepaint(_ConfettiPainter oldDelegate) => oldDelegate.t != t;
 }
 
-// ── Мелкие переиспользуемые виджеты ──────────────────────────────────────────
-
-class _Pill extends StatelessWidget {
-  const _Pill({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x332266AA),
-            blurRadius: 10,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
-      child: child,
-    );
-  }
-}
-
-class _RoundButton extends StatelessWidget {
-  const _RoundButton({required this.icon, required this.onTap});
-
-  final IconData icon;
-
-  /// null — кнопка недоступна (приглушена и не нажимается), напр. undo без ходов.
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = onTap != null;
-    return Opacity(
-      opacity: enabled ? 1 : 0.4,
-      child: Material(
-        color: Colors.white.withValues(alpha: 0.9),
-        shape: const CircleBorder(),
-        elevation: enabled ? 3 : 0,
-        shadowColor: const Color(0x552266AA),
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const CircleBorder(),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Icon(icon, size: 24, color: const Color(0xFF1E4E79)),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ── Звёзды за уровень (экран победы) ─────────────────────────────────────────
-
-class _StarsRow extends StatelessWidget {
-  const _StarsRow({required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < 3; i++)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            child: Icon(
-              i < count ? Icons.star_rounded : Icons.star_outline_rounded,
-              size: 46,
-              color: i < count
-                  ? const Color(0xFFFFC93C)
-                  : const Color(0xFFBFD3E6),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 // ── Настройки (звук / вибрация / сброс прогресса) ────────────────────────────
 
-void showGameSettings(BuildContext context, TapAwayGame game) {
-  showModalBottomSheet<void>(
+/// Лист настроек. [game] опционален: с главного экрана настройка открывается
+/// без запущенной партии — тогда сброс прогресса чистит только SharedPreferences
+/// (Progress.reset), а из игры — ещё и перезапускает текущий уровень.
+/// Future завершается при закрытии листа — вызывающий экран может перечитать
+/// прогресс (главный экран после «Сбросить прогресс» иначе показывал бы
+/// устаревшие уровень/звёзды).
+Future<void> showGameSettings(BuildContext context, {TapAwayGame? game}) {
+  return showModalBottomSheet<void>(
     context: context,
+    // isScrollControlled: без него лист ограничен высотой 9/16 экрана — в
+    // ландшафте этого мало, и кнопка «Сбросить прогресс» обрезалась. С ним лист
+    // тянется по содержимому (Column mainAxisSize.min), а SingleChildScrollView
+    // страхует от переполнения по высоте на совсем низких экранах.
+    isScrollControlled: true,
     backgroundColor: Colors.white,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Center(
-              child: Text(
-                'Настройки',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF1E4E79),
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Center(
+                child: Text(
+                  'Настройки',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF1E4E79),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 4),
-            ValueListenableBuilder<bool>(
-              valueListenable: Settings.sound,
-              builder: (_, on, _) => SwitchListTile(
-                secondary: const Icon(Icons.volume_up_rounded),
-                title: const Text('Звук'),
-                value: on,
-                onChanged: Settings.setSound,
+              const SizedBox(height: 4),
+              ValueListenableBuilder<bool>(
+                valueListenable: Settings.sound,
+                builder: (_, on, _) => SwitchListTile(
+                  secondary: const Icon(Icons.volume_up_rounded),
+                  title: const Text('Звук'),
+                  value: on,
+                  onChanged: Settings.setSound,
+                ),
               ),
-            ),
-            ValueListenableBuilder<bool>(
-              valueListenable: Settings.haptics,
-              builder: (_, on, _) => SwitchListTile(
-                secondary: const Icon(Icons.vibration_rounded),
-                title: const Text('Вибрация'),
-                value: on,
-                onChanged: Settings.setHaptics,
+              ValueListenableBuilder<bool>(
+                valueListenable: Settings.haptics,
+                builder: (_, on, _) => SwitchListTile(
+                  secondary: const Icon(Icons.vibration_rounded),
+                  title: const Text('Вибрация'),
+                  value: on,
+                  onChanged: Settings.setHaptics,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFE85C39),
-                side: const BorderSide(color: Color(0x55E85C39)),
-                padding: const EdgeInsets.symmetric(vertical: 12),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFFE85C39),
+                  side: const BorderSide(color: Color(0x55E85C39)),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                icon: const Icon(Icons.restart_alt_rounded),
+                label: const Text('Сбросить прогресс'),
+                onPressed: () => _confirmReset(ctx, game),
               ),
-              icon: const Icon(Icons.restart_alt_rounded),
-              label: const Text('Сбросить прогресс'),
-              onPressed: () => _confirmReset(ctx, game),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),
   );
 }
 
-void _confirmReset(BuildContext sheetCtx, TapAwayGame game) {
+void _confirmReset(BuildContext sheetCtx, TapAwayGame? game) {
   showDialog<void>(
     context: sheetCtx,
     builder: (dCtx) => AlertDialog(
@@ -868,8 +851,14 @@ void _confirmReset(BuildContext sheetCtx, TapAwayGame game) {
           style: FilledButton.styleFrom(
             backgroundColor: const Color(0xFFE85C39),
           ),
-          onPressed: () {
-            game.resetProgress();
+          onPressed: () async {
+            // Из игры игра сама чистит prefs и перезапускается с 1-го уровня;
+            // с главного экрана достаточно стереть сохранённый прогресс.
+            // ВАЖНО: сначала await сброса, потом закрытие — иначе главный
+            // экран перечитает prefs посреди удаления ключей (future листа
+            // завершается на pop) и покажет смесь старого/нового прогресса.
+            await (game?.resetProgress() ?? Progress.reset());
+            if (!dCtx.mounted || !sheetCtx.mounted) return;
             Navigator.pop(dCtx); // закрыть диалог
             Navigator.pop(sheetCtx); // закрыть лист настроек
           },
