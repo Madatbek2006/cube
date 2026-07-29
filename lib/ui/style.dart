@@ -14,11 +14,11 @@ const Color kInk = Color(0xFF1E4E79);
 /// Зелёный акцент действий («ИГРАТЬ», «ДАЛЬШЕ»).
 const Color kAccentGreen = Color(0xFF57CE6B);
 
-/// Фоновый градиент — те же цвета, что движок рисует в игре
-/// (TapAwayGame: backgroundTop/backgroundBottom), чтобы переходы между
-/// экранами не «мигали» сменой фона.
-const Color kSkyTop = Color(0xFF6CB8FF);
-const Color kSkyBottom = Color(0xFFDDEFFF);
+/// Фоновый градиент неба. Крайние цвета (верх/низ) совпадают с фоном движка в
+/// игре (TapAwayGame: backgroundTop/backgroundBottom) — при их правке синхронно
+/// менять и там, чтобы переход между экранами не «мигал» сменой фона.
+const Color kSkyTop = Color(0xFF4C9BEF); // насыщенный верх
+const Color kSkyBottom = Color(0xFFDDEFFF); // светлый низ
 
 /// Звёзды: заработанная / пустая.
 const Color kStarGold = Color(0xFFFFC93C);
@@ -41,12 +41,14 @@ const SystemUiOverlayStyle kSystemUiStyle = SystemUiOverlayStyle(
   systemNavigationBarContrastEnforced: false,
 );
 
-/// Фон экранов-меню: вертикальный градиент неба, как в игре.
+/// Фон экранов-меню: многоступенчатый вертикальный градиент неба — насыщенный
+/// вверху, мягко светлеющий к низу (богаче простого двухцветного).
 BoxDecoration menuBackground() => const BoxDecoration(
   gradient: LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [kSkyTop, kSkyBottom],
+    colors: [kSkyTop, Color(0xFF6EB6FF), Color(0xFFB4DBFF), kSkyBottom],
+    stops: [0.0, 0.30, 0.70, 1.0],
   ),
 );
 

@@ -29,6 +29,10 @@ class LevelMapScreen extends StatefulWidget {
 /// Высота «ячейки» одного уровня на дорожке.
 const double _tileH = 150;
 
+/// Высота облачной «шапки» (конца ленты) — выше обычной ячейки, чтобы сплошной
+/// облачный «потолок» накрывал весь верх экрана, а дорога уходила в него.
+const double _capH = 340;
+
 /// Сколько заблокированных уровней показываем выше текущего.
 const int _lookahead = 30;
 
@@ -114,9 +118,22 @@ class _LevelMapScreenState extends State<LevelMapScreen> {
                           return ListView.builder(
                             controller: _scroll,
                             reverse: true,
-                            itemExtent: _tileH,
-                            itemCount: current + _lookahead,
+                            // Обычные ячейки — _tileH; облачная шапка сверху выше.
+                            itemExtentBuilder: (i, _) =>
+                                i == current + _lookahead ? _capH : _tileH,
+                            // +1 — облачный «конец ленты» над последним уровнем.
+                            itemCount: current + _lookahead + 1,
                             itemBuilder: (_, i) {
+                              // Самый верхний элемент — гряда облаков с замком:
+                              // «горизонт», куда уходит дорога. Держится на
+                              // _lookahead впереди, поэтому с прогрессом список
+                              // растёт и лента продолжается за облака.
+                              if (i == current + _lookahead) {
+                                return _CloudCap(
+                                  level: current + _lookahead + 1,
+                                  width: box.maxWidth,
+                                );
+                              }
                               final level = i + 1;
                               return _LevelTile(
                                 level: level,
@@ -219,6 +236,25 @@ class _LevelTile extends StatelessWidget {
           Positioned.fill(
             child: CustomPaint(painter: _PathSegmentPainter(level, width)),
           ),
+          // Мягкий ореол за текущим кружком — «ты здесь».
+          if (isCurrent)
+            Positioned(
+              left: x - 54,
+              top: nodeCenterY - 54,
+              width: 108,
+              height: 108,
+              child: const IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [Color(0x5957CE6B), Color(0x0057CE6B)],
+                      stops: [0.42, 1.0],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           Positioned(
             left: x - 45,
             top: nodeCenterY - d / 2,
@@ -231,7 +267,12 @@ class _LevelTile extends StatelessWidget {
                       : (isCurrent
                             ? kAccentGreen
                             : Colors.white.withValues(alpha: 0.92)),
-                  shape: const CircleBorder(),
+                  // Текущий уровень — с белым кольцом-обводкой, чтобы выделялся.
+                  shape: isCurrent
+                      ? const CircleBorder(
+                          side: BorderSide(color: Colors.white, width: 3),
+                        )
+                      : const CircleBorder(),
                   elevation: locked ? 0 : (isCurrent ? 8 : 4),
                   shadowColor: isCurrent
                       ? kAccentGreen.withValues(alpha: 0.6)
@@ -287,45 +328,223 @@ class _PathSegmentPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final dot = Paint()..color = Colors.white.withValues(alpha: 0.85);
-    // 6 точек на ячейку (шаг 1/6 «уровня»), сетка глобальная — стыкуется с
-    // соседними ячейками. Точки под кружком (|t−level| < 0.3) пропускаем.
-    for (var k = 0; k < 6; k++) {
-      final t = level - 0.5 + k / 6;
-      if ((t - level).abs() < 0.3) continue;
-      final y = (level + 0.5 - t) * _tileH;
-      canvas.drawCircle(Offset(_pathX(t, width), y), 4.5, dot);
-    }
-
-    // Декоративные кубики по полям — повёрнутые квадратики цветов игры.
-    // Random сеется номером уровня: карта стабильна между перерисовками.
+    // «Конфетти» по краям дорожки — рисуем ПЕРВЫМ (под точками), чтобы дорога
+    // оставалась чистой. Разноцветные фигурки разных форм и размеров:
+    // квадратики, кружки, полоски, треугольнички. Random сеется номером уровня —
+    // карта стабильна между перерисовками.
     final rng = math.Random(level * 31 + 7);
     final deco = Paint();
-    for (var i = 0; i < 2; i++) {
-      final side = rng.nextBool(); // слева или справа от дорожки
+    for (var i = 0; i < 5; i++) {
+      final side = rng.nextBool(); // левое или правое поле
       final cx = side
-          ? 16 + rng.nextDouble() * 26
-          : width - 42 + rng.nextDouble() * 26;
-      final cy = 20 + rng.nextDouble() * (_tileH - 40);
-      final s = 8 + rng.nextDouble() * 8;
+          ? 10 + rng.nextDouble() * 52
+          : width - 62 + rng.nextDouble() * 52;
+      final cy = 12 + rng.nextDouble() * (_tileH - 24);
+      final s = 12 + rng.nextDouble() * 16; // 12..28 — крупнее прежних
       deco.color = kCubePalette[rng.nextInt(kCubePalette.length)].withValues(
-        alpha: 0.35,
+        alpha: 0.30 + rng.nextDouble() * 0.22,
       );
       canvas.save();
       canvas.translate(cx, cy);
-      canvas.rotate(rng.nextDouble() * math.pi / 2);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset.zero, width: s, height: s),
-          const Radius.circular(3),
-        ),
-        deco,
-      );
+      canvas.rotate(rng.nextDouble() * math.pi);
+      switch (rng.nextInt(4)) {
+        case 0: // скруглённый квадрат
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromCenter(center: Offset.zero, width: s, height: s),
+              Radius.circular(s * 0.28),
+            ),
+            deco,
+          );
+        case 1: // кружок
+          canvas.drawCircle(Offset.zero, s * 0.5, deco);
+        case 2: // полоска-конфетти
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromCenter(
+                center: Offset.zero,
+                width: s * 1.5,
+                height: s * 0.5,
+              ),
+              Radius.circular(s * 0.25),
+            ),
+            deco,
+          );
+        default: // треугольник
+          final h = s * 0.95;
+          final tri = Path()
+            ..moveTo(0, -h * 0.6)
+            ..lineTo(h * 0.55, h * 0.4)
+            ..lineTo(-h * 0.55, h * 0.4)
+            ..close();
+          canvas.drawPath(tri, deco);
+      }
       canvas.restore();
+    }
+
+    // Дорожка — цепочка круглых белых точек по синусоиде. Глобальная сетка
+    // t = level−0.5 + k/6 стыкуется у соседних ячеек (одинаковый шаг). Под
+    // кружком точки пропускаем (|t−level| < 0.3). Каждая точка с мягкой тенью.
+    final dotShadow = Paint()
+      ..color = kInk.withValues(alpha: 0.14)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5);
+    final dot = Paint()..color = Colors.white;
+    for (var k = 0; k < 6; k++) {
+      final t = level - 0.5 + k / 6;
+      if ((t - level).abs() < 0.3) continue;
+      final c = Offset(_pathX(t, width), (level + 0.5 - t) * _tileH);
+      canvas.drawCircle(c.translate(0, 2), 7, dotShadow);
+      canvas.drawCircle(c, 6.5, dot);
     }
   }
 
   @override
   bool shouldRepaint(_PathSegmentPainter old) =>
+      old.level != level || old.width != width;
+}
+
+// ── Облачный «конец ленты»: дорога уходит в облака, сверху замок ─────────────
+
+/// Верхушка карты: дорога уходит в СПЛОШНОЙ облачный «потолок», накрывающий весь
+/// верх экрана; на нём — замок: «дальше закрыто, откроется по мере прохождения».
+/// Это не стена: [_lookahead] держит облака на запас впереди, поэтому с каждым
+/// пройденным уровнем список удлиняется и дорога продолжается за облака.
+class _CloudCap extends StatelessWidget {
+  const _CloudCap({required this.level, required this.width});
+
+  /// «Виртуальный» номер облачной ячейки (current + _lookahead + 1) — чтобы
+  /// синусоида [_pathX] бесшовно стыковалась с сегментом уровня под облаками.
+  final int level;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    // Замок висит на дороге у самой кромки облаков — чуть ниже, на фоне неба,
+    // чтобы белый кружок читался: «дорога упирается в закрытые ворота».
+    final lockY = _capH * 0.6 + 40;
+    final lockX = _pathX((level - 0.5) + (_capH - lockY) / _tileH, width);
+    return RepaintBoundary(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: CustomPaint(painter: _CloudCapPainter(level, width)),
+          ),
+          // Замок у входа в облака — «откроется, когда дойдёшь».
+          Positioned(
+            left: lockX - 31,
+            top: lockY - 31,
+            width: 62,
+            height: 62,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white,
+                border: Border.all(
+                  color: kInk.withValues(alpha: 0.08),
+                  width: 1,
+                ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: kSoftShadow,
+                    blurRadius: 14,
+                    offset: Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Center(
+                child: Icon(
+                  Icons.lock_rounded,
+                  size: 30,
+                  color: kInk.withValues(alpha: 0.7),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Рисует хвост дорожки, ныряющий в сплошной облачный «потолок» на всю ширину.
+class _CloudCapPainter extends CustomPainter {
+  _CloudCapPainter(this.level, this.width);
+
+  final int level;
+  final double width;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final capH = size.height; // = _capH
+    // Нижняя кромка облачного потолка: всё выше — сплошные облака.
+    final baseY = capH * 0.6;
+    // Точка входа дороги в облака (t = level + 0.5) и её X.
+    final vanishX = _pathX(level + 0.5, width);
+
+    // 1) Хвост дороги — те же точки, что на уровнях: поднимаются снизу (стык
+    //    с уровнем под облаками, y = capH) вверх и ныряют под облачный потолок.
+    final dotShadow = Paint()
+      ..color = kInk.withValues(alpha: 0.14)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5);
+    final dot = Paint()..color = Colors.white;
+    for (var t = level - 0.5; ; t += 1 / 6) {
+      final y = capH - (t - (level - 0.5)) * _tileH;
+      if (y < baseY - 30) break; // ушли под облака
+      final c = Offset(_pathX(t, width), y);
+      canvas.drawCircle(c.translate(0, 2), 7, dotShadow);
+      canvas.drawCircle(c, 6.5, dot);
+    }
+
+    // 2) Сплошной облачный потолок: верх залит прямоугольником (уходит за край
+    //    экрана), низ — пышная бугристая кромка облаков на всю ширину.
+    // Мягкая тень под кромкой — отделяет облака от неба.
+    _ceiling(
+      canvas,
+      baseY,
+      vanishX,
+      Paint()
+        ..color = kInk.withValues(alpha: 0.12)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
+      dy: 9,
+    );
+    // Плотное тело: заливка сверху + бугры по нижней кромке. Заливка уходит
+    // далеко ВВЕРХ за пределы ячейки — чтобы при оверскролле (bounce на iOS/
+    // macOS) над потолком не открывался синий фон; рисуем поверх границ бокса.
+    final white = Paint()..color = Colors.white;
+    canvas.drawRect(Rect.fromLTWH(-4, -2000, width + 8, baseY + 2000), white);
+    _ceiling(canvas, baseY, vanishX, white, dy: 0);
+    // Лёгкое перо по самой кромке — чтобы край не был «вырезан».
+    _ceiling(
+      canvas,
+      baseY,
+      vanishX,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.5)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+      dy: 1,
+    );
+  }
+
+  /// Бугристая нижняя кромка потолка: сплошной ряд перекрывающихся кругов на всю
+  /// ширину + крупный «портал» у входа дороги [vx] (под замком). [dy] — сдвиг
+  /// вниз (для тени). Круги непрозрачны — перекрытия не дают швов.
+  void _ceiling(Canvas c, double baseY, double vx, Paint p, {double dy = 0}) {
+    // Шаг подобран так, чтобы соседние круги гарантированно перекрывались.
+    final cols = math.max(7, (width / 62).round());
+    for (var i = 0; i <= cols; i++) {
+      final cx = width * i / cols;
+      final r = 40 + 9 * math.sin(i * 1.3);
+      final cy = baseY - 6 + 7 * math.cos(i * 2.1) + dy;
+      c.drawCircle(Offset(cx, cy), r, p);
+    }
+    // «Портал» — крупное облако там, где дорога уходит вверх.
+    c.drawCircle(Offset(vx, baseY - 30 + dy), 56, p);
+    c.drawCircle(Offset(vx - 46, baseY - 4 + dy), 42, p);
+    c.drawCircle(Offset(vx + 48, baseY - 6 + dy), 44, p);
+  }
+
+  @override
+  bool shouldRepaint(_CloudCapPainter old) =>
       old.level != level || old.width != width;
 }

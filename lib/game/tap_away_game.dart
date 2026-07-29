@@ -66,7 +66,9 @@ class TapAwayGame extends Engine3D {
     ambient: 0.56,
     sunWeight: 0.46,
     sunDirection: Vector3(-0.45, -1.0, -0.55),
-    backgroundTop: const Color(0xFF6CB8FF),
+    // Синхронно с kSkyTop/kSkyBottom (lib/ui/style.dart) — чтобы переход
+    // меню↔игра не «мигал» сменой фона.
+    backgroundTop: const Color(0xFF4C9BEF),
     backgroundBottom: const Color(0xFFDDEFFF),
     // Сияние в верхней трети и лёгкая виньетка: фон перестаёт быть плоской
     // «заливкой», взгляд собирается к фигуре. Считается один раз (фон
@@ -90,11 +92,23 @@ class TapAwayGame extends Engine3D {
   // ── Состояние уровня ───────────────────────────────────────────────────────
   final List<CubeEntity> _cubes = [];
   final Map<GridPos, CubeEntity> _occupied = {};
-  late final List<Material> _materials;
+
+  /// НЕ `late final`: [buildScene] зовётся движком МНОГО раз (reloadScene и
+  /// каждый hot reload), а повторное присваивание `late final` бросило бы
+  /// LateInitializationError — и оно бы утонуло в catch ниже, оставив игру без
+  /// уровня. Пересоздаём атласы заново: правка cube_visuals.dart подхватывается.
+  late List<Material> _materials;
 
   /// «Чистые» меши без AO по направлениям — для вылетающих кубиков (у них соседи
   /// уже не «зажимают» углы, и один меш на направление разделяют все).
-  late final Map<Dir6, Mesh> _plainMeshes;
+  /// Тоже без `final` — см. [_materials].
+  late Map<Dir6, Mesh> _plainMeshes;
+
+  /// Собирался ли уровень хотя бы раз. Первый вызов [buildScene] восстанавливает
+  /// сохранённую партию, повторные (hot reload / reloadScene) пересобирают
+  /// ТЕКУЩУЮ доску новым кодом — иначе каждая правка выбрасывала бы игрока на
+  /// [initialLevel] и рассинхронизировала бы стек undo с доской.
+  bool _sceneBuilt = false;
 
   /// Кубики, чьи запечённые AO-меши устарели (сосед появился/ушёл). Перезапе-
   /// каются пачкой в ближайшем кадре (см. [_rebuildDirtyMeshes]) — тап трогает
@@ -182,8 +196,19 @@ class TapAwayGame extends Engine3D {
     try {
       _materials = await buildCubeMaterials();
       _plainMeshes = {for (final d in Dir6.values) d: buildCubeMesh(dir: d)};
-      unawaited(Sfx.preload()); // звуки грузятся в фоне, игру не блокируют
-      await _restoreOrLoad(); // продолжить сохранённую партию или начать уровень
+      unawaited(Sfx.preload()); // идемпотентно: пулы поднимаются один раз
+      // Система частиц принадлежала ПРОШЛОЙ сборке: reloadScene снял её с
+      // движка (компонент игры), но поле пережило перезагрузку. Забываем
+      // ссылку — первый же всплеск заведёт новую. Иначе «сок» больше никогда
+      // не появится: спавним в снятый с движка компонент.
+      _bursts = null;
+      if (_sceneBuilt) {
+        _rebuildCurrentBoard(); // повторная сборка: уровень и ходы сохраняем
+      } else {
+        // Первая сборка: продолжить сохранённую партию или начать уровень.
+        await _restoreOrLoad();
+        _sceneBuilt = true;
+      }
     } catch (e, st) {
       debugPrint('TapAwayGame.buildScene failed: $e\n$st');
     }
@@ -306,6 +331,32 @@ class TapAwayGame extends Engine3D {
   void nextLevel() => loadLevel(level.value + 1);
 
   void restartLevel() => loadLevel(level.value);
+
+  /// Пересобрать ТЕКУЩУЮ доску — для ПОВТОРНЫХ вызовов [buildScene] (hot reload,
+  /// [reloadScene]). Меши/материалы уже созданы заново выше, здесь лишь ставим
+  /// те же кубики в те же клетки: игрок остаётся на своём уровне со своими
+  /// ходами, стек undo продолжает относиться к той же доске, ракурс не дёргается.
+  /// Доска пуста (уровень пройден или ещё не собран) — показываем уровень целиком.
+  void _rebuildCurrentBoard() {
+    final board = [
+      for (final c in _cubes)
+        if (c.state == CubeState.idle ||
+            c.state == CubeState.sliding ||
+            c.state == CubeState.nudging)
+          LevelCube(c.gridPos, c.dir, c.colorIndex),
+    ];
+    if (board.isEmpty) {
+      _build(level.value);
+      return;
+    }
+    _build(
+      level.value,
+      board: board,
+      savedTaps: taps.value,
+      savedHammers: hammers.value,
+      resetView: false,
+    );
+  }
 
   // ── Сохранение / восстановление незавершённой партии ─────────────────────────
   //
