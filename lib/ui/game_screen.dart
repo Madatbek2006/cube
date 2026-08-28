@@ -82,9 +82,9 @@ class _GameScreenState extends State<GameScreen> {
 
 // ── Верхняя панель: кнопки + этажом ниже «уровень + прогресс» ────────────────
 //
-// Два этажа: с кнопкой «назад» элементов стало шесть, и в один ряд на узких
-// экранах пилюля «УРОВЕНЬ N» сжималась FittedBox'ом до нечитаемости. Теперь
-// ряд кнопок сверху, а пилюля с прогресс-баром — по центру под ним.
+// Два этажа: в один ряд с кнопками пилюля «УРОВЕНЬ N» на узких экранах
+// сжималась FittedBox'ом до нечитаемости. Теперь ряд кнопок сверху, а пилюля с
+// прогресс-баром — по центру под ним. Бустеры (отмена, молоток) живут внизу.
 
 class _TopBar extends StatelessWidget {
   const _TopBar({required this.game});
@@ -104,15 +104,8 @@ class _TopBar extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             RoundButton(icon: Icons.refresh_rounded, onTap: game.restartLevel),
-            const SizedBox(width: 10),
-            // Undo — активна, только когда есть что отменять.
-            ValueListenableBuilder<bool>(
-              valueListenable: game.canUndo,
-              builder: (_, can, _) => RoundButton(
-                icon: Icons.undo_rounded,
-                onTap: can ? game.undo : null,
-              ),
-            ),
+            // Отмена переехала вниз, к молотку: это такой же расходуемый бустер
+            // со счётчиком, а не постоянная кнопка навигации.
             const Spacer(),
             RoundButton(
               icon: Icons.settings_rounded,
@@ -142,7 +135,7 @@ class _TopBar extends StatelessWidget {
 //
 // В ландшафте фигура вписана по высоте и занимает центр, а слева/справа —
 // пустые поля. Туда и уводим всё управление вертикальными рельсами: слева —
-// рестарт/отмена/настройки, справа — зум +/− и молоток. По центру лишь узкий
+// назад/рестарт/настройки, справа — зум +/− и бустеры. По центру лишь узкий
 // блок «уровень + прогресс» сверху, счётчик кубиков в углу и (непопадаемая,
 // IgnorePointer) подсказка снизу. Весь вертикальный центр фигуры открыт для
 // вращения и тапов. Рельсы смещены чуть ниже центра — под большие пальцы при
@@ -186,14 +179,6 @@ class _LandscapeHud extends StatelessWidget {
                 onTap: game.restartLevel,
               ),
               const SizedBox(height: 12),
-              ValueListenableBuilder<bool>(
-                valueListenable: game.canUndo,
-                builder: (_, can, _) => RoundButton(
-                  icon: Icons.undo_rounded,
-                  onTap: can ? game.undo : null,
-                ),
-              ),
-              const SizedBox(height: 12),
               RoundButton(
                 icon: Icons.settings_rounded,
                 onTap: () => showGameSettings(context, game: game),
@@ -210,6 +195,8 @@ class _LandscapeHud extends StatelessWidget {
             children: [
               _ZoomControls(game: game),
               const SizedBox(height: 14),
+              _UndoButton(game: game),
+              const SizedBox(height: 10),
               _HammerButton(game: game),
             ],
           ),
@@ -352,7 +339,22 @@ class _BottomHud extends StatelessWidget {
           children: [
             _ZoomControls(game: game),
             const Spacer(),
-            _HammerButton(game: game),
+            // Два бустера в одном ряду: отмена и молоток. FittedBox — на узких
+            // экранах пара кнопок с зумом слева иначе не влезала бы в ряд.
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _UndoButton(game: game),
+                    const SizedBox(width: 10),
+                    _HammerButton(game: game),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ],
@@ -437,8 +439,69 @@ class _HintOrBanner extends StatelessWidget {
   }
 }
 
-/// Кнопка бустера «молоток»: иконка, счётчик оставшихся ударов, подсветка в
-/// активном режиме. При нуле молотков — приглушена и не нажимается.
+/// Кнопка-бустер: иконка + счётчик оставшихся зарядов. Одна форма на молоток и
+/// отмену — они стоят рядом и обязаны читаться как пара однотипных расходников.
+/// [armed] подсвечивает кнопку (режим молотка ждёт выбора кубика), [enabled]
+/// гасит её, когда заряды кончились или применять бустер не к чему.
+class _BoosterButton extends StatelessWidget {
+  const _BoosterButton({
+    required this.icon,
+    required this.count,
+    required this.enabled,
+    required this.onTap,
+    this.armed = false,
+  });
+
+  final IconData icon;
+  final int count;
+  final bool enabled;
+  final bool armed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = armed
+        ? const Color(0xFFFF9F2E)
+        : Colors.white.withValues(alpha: enabled ? 0.92 : 0.55);
+    final fg = armed
+        ? Colors.white
+        : const Color(0xFF1E4E79).withValues(alpha: enabled ? 1 : 0.4);
+    return Opacity(
+      opacity: enabled ? 1 : 0.75,
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(24),
+        elevation: armed ? 6 : 3,
+        shadowColor: const Color(0x552266AA),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(24),
+          onTap: enabled ? onTap : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 24, color: fg),
+                const SizedBox(width: 8),
+                Text(
+                  '×$count',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: fg,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Бустер «молоток»: разбивает любой кубик мимо стрелки. При нуле молотков —
+/// приглушён и не нажимается.
 class _HammerButton extends StatelessWidget {
   const _HammerButton({required this.game});
 
@@ -448,51 +511,35 @@ class _HammerButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([game.hammers, game.hammerArmed]),
-      builder: (_, _) {
-        final count = game.hammers.value;
-        final armed = game.hammerArmed.value;
-        final enabled = count > 0;
-        final bg = armed
-            ? const Color(0xFFFF9F2E)
-            : Colors.white.withValues(alpha: enabled ? 0.92 : 0.55);
-        final fg = armed
-            ? Colors.white
-            : const Color(0xFF1E4E79).withValues(alpha: enabled ? 1 : 0.4);
-        return Opacity(
-          opacity: enabled ? 1 : 0.75,
-          child: Material(
-            color: bg,
-            borderRadius: BorderRadius.circular(24),
-            elevation: armed ? 6 : 3,
-            shadowColor: const Color(0x552266AA),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(24),
-              onTap: enabled ? game.toggleHammer : null,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 12,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.gavel_rounded, size: 24, color: fg),
-                    const SizedBox(width: 8),
-                    Text(
-                      '×$count',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: fg,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+      builder: (_, _) => _BoosterButton(
+        icon: Icons.gavel_rounded,
+        count: game.hammers.value,
+        enabled: game.hammers.value > 0,
+        armed: game.hammerArmed.value,
+        onTap: game.toggleHammer,
+      ),
+    );
+  }
+}
+
+/// Бустер «отмена»: возвращает ровно на ОДИН ход назад и тратит заряд. Гаснет,
+/// когда зарядов не осталось или отменять нечего — ход ещё не сделан либо
+/// прошлый уже отменён (canUndo считает и то, и другое).
+class _UndoButton extends StatelessWidget {
+  const _UndoButton({required this.game});
+
+  final TapAwayGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([game.undos, game.canUndo]),
+      builder: (_, _) => _BoosterButton(
+        icon: Icons.undo_rounded,
+        count: game.undos.value,
+        enabled: game.canUndo.value,
+        onTap: game.undo,
+      ),
     );
   }
 }
@@ -642,32 +689,49 @@ class _WinContentState extends State<_WinContent>
                             child: const Icon(Icons.map_rounded, size: 28),
                           ),
                           const SizedBox(width: 12),
-                          FilledButton(
-                            onPressed: widget.game.nextLevel,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF57CE6B),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 22,
-                                vertical: 16,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(18),
-                              ),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'ДАЛЬШЕ',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1.1,
-                                  ),
+                          // Следующий уровень открывает новую главу, а звёзд на
+                          // её «ворота» не хватает: игра всё равно откажется его
+                          // грузить (TapAwayGame.nextLevel перепроверяет порог в
+                          // момент нажатия), поэтому кнопка честно ведёт на
+                          // карту — там видно и главу, и сколько звёзд собрать.
+                          ValueListenableBuilder<bool>(
+                            valueListenable: widget.game.nextGated,
+                            builder: (ctx, gated, _) => FilledButton(
+                              onPressed: gated
+                                  ? () => Navigator.maybePop(ctx)
+                                  : widget.game.nextLevel,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: gated
+                                    ? const Color(0xFFFF9F2E)
+                                    : const Color(0xFF57CE6B),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 22,
+                                  vertical: 16,
                                 ),
-                                SizedBox(width: 6),
-                                Icon(Icons.play_arrow_rounded, size: 26),
-                              ],
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    gated ? 'К ВОРОТАМ' : 'ДАЛЬШЕ',
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 1.1,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Icon(
+                                    gated
+                                        ? Icons.lock_rounded
+                                        : Icons.play_arrow_rounded,
+                                    size: 26,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ],

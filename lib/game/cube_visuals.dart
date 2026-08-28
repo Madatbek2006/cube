@@ -37,13 +37,13 @@ const List<Color> kCubePalette = [
 /// скруглённый кубик без лишней геометрии. На каждый цвет палитры — свой атлас
 /// (софт-рендер читает цвет попиксельно из текстуры).
 
-/// Материалы кубиков по палитре (по одному на цвет). Вызывается один раз при
-/// загрузке движка.
-Future<List<Material>> buildCubeMaterials() async {
-  return [
-    for (final color in kCubePalette)
-      Material.textured(await _buildAtlas(color)),
-  ];
+/// Материалы кубиков по палитре (по одному на цвет). Вызывается при загрузке
+/// движка и на границе глав: у каждой главы своя палитра (chapters.dart),
+/// атлас перепекается под её цвета. [palette] по умолчанию — базовая.
+Future<List<Material>> buildCubeMaterials({
+  List<Color> palette = kCubePalette,
+}) async {
+  return [for (final color in palette) Material.textured(await _buildAtlas(color))];
 }
 
 /// Во сколько раз растеризуем атлас плотнее базовой сетки 256×256. Рисунок

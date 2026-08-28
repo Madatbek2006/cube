@@ -2,24 +2,26 @@
 import 'dart:async' show unawaited;
 import 'dart:convert' show json;
 import 'dart:math' as math;
-import 'dart:ui'
-    show AppLifecycleState, Canvas, Color, FilterQuality, Offset, Paint;
+import 'dart:ui' show AppLifecycleState, Color, FilterQuality, Offset;
 
 import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
-import 'package:flutter/gestures.dart' show TapUpDetails;
+import 'package:flutter/gestures.dart' show TapDownDetails, TapUpDetails;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tiny3d/build/material.dart';
+import 'package:tiny3d/build/primitives.dart';
 import 'package:tiny3d/build/scene_builder.dart' show World;
 import 'package:tiny3d/camera3d.dart';
-import 'package:tiny3d/engine/component.dart';
 import 'package:tiny3d/engine3d.dart';
 import 'package:tiny3d/math/ray3d.dart';
+import 'package:tiny3d/math/transform3d.dart';
 import 'package:tiny3d/render/mesh.dart';
 import 'package:tiny3d/render/renderer3d.dart' show ShadingMode;
 import 'package:tiny3d/settings/graphics_settings.dart';
+import 'package:tiny3d/world/game_object.dart';
 import 'package:vector_math/vector_math_64.dart' hide Vector2;
 
+import 'chapters.dart';
 import 'cube_entity.dart';
 import 'cube_visuals.dart';
 import 'directions.dart';
@@ -27,6 +29,7 @@ import 'level_generator.dart';
 import 'progress.dart';
 import 'settings.dart';
 import 'sfx.dart';
+import 'sky_environment.dart';
 
 /// ============================================================================
 /// TAP AWAY — головоломка «выбей все кубики» поверх движка tiny3d
@@ -41,7 +44,11 @@ import 'sfx.dart';
 /// камера — свободная, орбитой вокруг центра кластера (drag уже ловит
 /// PanDetector движка, дельты приходят через [input]).
 class TapAwayGame extends Engine3D {
-  TapAwayGame({this.initialLevel = 1}) : super(graphics: _puzzleGraphics());
+  // Тема главы стартового уровня читается прямо в super-вызове: стартовый
+  // фон-градиент обязан быть цветов СВОЕЙ главы, иначе тёмная глава на долю
+  // секунды вспыхивала бы голубым (движок рисует фон до первой сборки сцены).
+  TapAwayGame({this.initialLevel = 1})
+    : super(graphics: _puzzleGraphics(themeForLevel(initialLevel)));
 
   /// Яркая «конфетная» картинка: мягкий дневной свет, голубое небо-градиент.
   ///
@@ -52,7 +59,7 @@ class TapAwayGame extends Engine3D {
   /// (сцена ~0.3 мс), а на CPU-фолбэке горячий цикл в C держит бюджет с запасом
   /// (замер на эмуляторе API36, 4 ядра: сцена ~4 мс из 16.6 при 1080, 2 потока),
   /// так что 60 FPS держатся на обоих путях.
-  static GraphicsSettings _puzzleGraphics() => GraphicsSettings(
+  static GraphicsSettings _puzzleGraphics(CubeTheme theme) => GraphicsSettings(
     resolutionHeight: 1080,
     filterQuality: FilterQuality.high,
     // Плоское затенение вместо Гуро: грани куба плоские (одна нормаль на все
@@ -63,13 +70,15 @@ class TapAwayGame extends Engine3D {
     fovY: 42 * math.pi / 180,
     near: 0.1,
     far: 400,
-    ambient: 0.56,
-    sunWeight: 0.46,
+    // Свет и фон — от темы главы стартового уровня (дальше ими рулит
+    // _ensureTheme на лету). Для главы 1 значения совпадают с прежними
+    // (kThemeDay = kSkyTop/kSkyBottom из style.dart) — переход меню↔игра
+    // не «мигает» сменой фона.
+    ambient: theme.ambient,
+    sunWeight: theme.sun,
     sunDirection: Vector3(-0.45, -1.0, -0.55),
-    // Синхронно с kSkyTop/kSkyBottom (lib/ui/style.dart) — чтобы переход
-    // меню↔игра не «мигал» сменой фона.
-    backgroundTop: const Color(0xFF4C9BEF),
-    backgroundBottom: const Color(0xFFDDEFFF),
+    backgroundTop: theme.uiTop,
+    backgroundBottom: theme.uiBottom,
     // Сияние в верхней трети и лёгкая виньетка: фон перестаёт быть плоской
     // «заливкой», взгляд собирается к фигуре. Считается один раз (фон
     // предвычислен), на стоимость кадра не влияет.
@@ -85,6 +94,10 @@ class TapAwayGame extends Engine3D {
     // Android EnableFlutterGPU). Где GPU недоступен (web, нет флагов,
     // старое устройство) — движок сам тихо откатывается на CPU-путь.
     renderBackend: RenderBackend.gpu,
+    // Сглаживание граней кубиков (только GPU-путь): при resolutionHeight 1080
+    // рёбра всё ещё «лесенкой», 4 сэмпла на пиксель убирают её почти даром —
+    // fill сцены на GPU дешёвый. Где MSAA не умеют — движок сам откатится.
+    msaa: MsaaMode.x4,
   );
 
   final int initialLevel;
@@ -98,6 +111,18 @@ class TapAwayGame extends Engine3D {
   /// LateInitializationError — и оно бы утонуло в catch ниже, оставив игру без
   /// уровня. Пересоздаём атласы заново: правка cube_visuals.dart подхватывается.
   late List<Material> _materials;
+
+  // ── Тема главы (см. chapters.dart) ────────────────────────────────────────
+  /// Применённая тема: её палитрой запечены атласы [_materials], её небо стоит
+  /// в environment, её свет — в риге. null — тема ещё не применялась (свежий
+  /// движок или принудительная перепечка в buildScene).
+  CubeTheme? _appliedTheme;
+
+  /// Текущая тема — для тумана, осколков и интерфейса (конфетти, карточки).
+  CubeTheme get theme => _appliedTheme ?? themeForLevel(initialLevel);
+
+  /// Палитра текущей темы — интерфейс красит конфетти/декор в цвета главы.
+  List<Color> get palette => theme.palette;
 
   /// «Чистые» меши без AO по направлениям — для вылетающих кубиков (у них соседи
   /// уже не «зажимают» углы, и один меш на направление разделяют все).
@@ -168,6 +193,12 @@ class TapAwayGame extends Engine3D {
   final ValueNotifier<int> taps = ValueNotifier(0);
   final ValueNotifier<bool> won = ValueNotifier(false);
 
+  /// Следующий уровень за «звёздными воротами» новой главы, а звёзд не хватает:
+  /// кнопка «ДАЛЬШЕ» на экране победы становится «К ВОРОТАМ» (ведёт на карту).
+  /// Считается в [_handleWin] после сохранения звёзд и перепроверяется в
+  /// [nextLevel] в момент нажатия.
+  final ValueNotifier<bool> nextGated = ValueNotifier(false);
+
   /// Звёзды за пройденный уровень (0..3), считаются в [_handleWin] по числу тапов.
   final ValueNotifier<int> stars = ValueNotifier(0);
 
@@ -176,15 +207,61 @@ class TapAwayGame extends Engine3D {
   final ValueNotifier<bool> hammerArmed = ValueNotifier(false);
 
   // ── Undo (отмена хода) ──────────────────────────────────────────────────────
-  // Перед каждым ходом, меняющим доску, кладём снимок (доска + счётчики) в стек.
+  //
+  // Бустер, как молоток: [_undosPerLevel] отмен на уровень, и каждая возвращает
+  // ровно НА ОДИН ход назад. Снимок поэтому хранится один: новый ход затирает
+  // прошлый, «перемотать» уровень к началу нельзя. Раньше стек держал 40 ходов
+  // и отмены были бесплатны — уровень отматывался целиком, и цена ошибки (а с
+  // ней и смысл считать звёзды за тапы) исчезала.
+  static const int _undosPerLevel = 3;
+
+  /// Сколько отмен осталось на этом уровне.
+  final ValueNotifier<int> undos = ValueNotifier(_undosPerLevel);
+
+  /// Можно ли отменить прямо сейчас: есть снимок И остался заряд.
   final ValueNotifier<bool> canUndo = ValueNotifier(false);
-  static const int _maxUndo = 40;
-  final List<({List<LevelCube> board, int taps, int hammers})> _undoStack = [];
+
+  /// Снимок доски ПЕРЕД последним ходом (null — отменять нечего).
+  ({List<LevelCube> board, int taps, int hammers})? _undoSnapshot;
 
   // ── Сок: тряска камеры (на удар молотком) ───────────────────────────────────
   final math.Random _rng = math.Random();
   double _shakeT = 0; // сколько ещё трясём (сек)
   static const double _shakeDur = 0.32;
+
+  // ── Окно анимаций поверх dirty-рендера ─────────────────────────────────────
+  // Сцена перерисовывается, только когда «что-то менялось» (камера/кубики).
+  // Эффекты, не двигающие ни то, ни другое (осколки, призрак пути, любые
+  // будущие твины), обязаны продлить окно сами — иначе доиграются в
+  // замороженном кадре. keepAlive — фундамент всего «сока».
+  double _animTime = 0; // монотонные часы игры (сек)
+  double _animUntil = 0; // до какого момента кадры считаются «грязными»
+
+  /// Держать кадры «грязными» ещё [duration] секунд от текущего момента.
+  void keepAlive(double duration) {
+    final until = _animTime + duration;
+    if (until > _animUntil) _animUntil = until;
+  }
+
+  // ── Осколки: 3D-кубики, разлетающиеся из точки события ────────────────────
+  // Замена прежних экранных 2D-искр: осколки живут В МИРЕ — разлетаются из
+  // самого кубика, крутятся, падают под гравитацией и ужимаются в конце жизни.
+  static final Mesh _shardMesh = Mesh(Primitives.box(0.17, 0.17, 0.17));
+  static final Material _dustMaterial =
+      Material.color(const Color(0xFFF4F8FF));
+  List<Material> _shardMaterials = const []; // по палитре темы (см. _ensureTheme)
+  final List<_Shard> _shards = [];
+
+  // ── «Призрак пути» (на нажатие): куда и докуда уедет кубик ─────────────────
+  // Полупрозрачный луч от кубика вдоль стрелки до препятствия (или до выхода
+  // из кластера). Палец ещё не отпущен, а игрок уже видит, ЧТО произойдёт —
+  // и почему заблокированный кубик «бодается», а не летит.
+  static final Mesh _ghostMesh = Mesh(Primitives.box(1, 1, 1));
+  static final Material _ghostMaterial =
+      Material.translucent(const Color(0xFFFFFFFF), 0.30, unlit: true);
+  GameObject3D? _ghost;
+  double _ghostT = 0;
+  static const double _ghostLife = 0.30;
 
   @override
   Future<World> buildScene() async {
@@ -194,14 +271,12 @@ class TapAwayGame extends Engine3D {
     // окно-сплэш не снимется и получится вечный чёрный экран. В худшем случае
     // отдаём валидный пустой мир: фон рисуется, интерфейс жив.
     try {
-      _materials = await buildCubeMaterials();
+      // Принудительная перепечка темы: атласы собираются заново — hot reload
+      // подхватывает правки cube_visuals/chapters.
+      _appliedTheme = null;
+      await _ensureTheme(_sceneBuilt ? level.value : initialLevel);
       _plainMeshes = {for (final d in Dir6.values) d: buildCubeMesh(dir: d)};
       unawaited(Sfx.preload()); // идемпотентно: пулы поднимаются один раз
-      // Система частиц принадлежала ПРОШЛОЙ сборке: reloadScene снял её с
-      // движка (компонент игры), но поле пережило перезагрузку. Забываем
-      // ссылку — первый же всплеск заведёт новую. Иначе «сок» больше никогда
-      // не появится: спавним в снятый с движка компонент.
-      _bursts = null;
       if (_sceneBuilt) {
         _rebuildCurrentBoard(); // повторная сборка: уровень и ходы сохраняем
       } else {
@@ -231,12 +306,79 @@ class TapAwayGame extends Engine3D {
     far: graphics.far,
   );
 
+  /// Применить тему уровня [forLevel]: перепечь атласы под палитру главы,
+  /// поставить свет, окружение-заглушку и запустить загрузку неба. На границе
+  /// глав это ~50-100 мс растеризации атласов — вызывающий обязан await'ить ДО
+  /// сборки доски (кубики берут материалы из [_materials]). Внутри главы —
+  /// мгновенный выход.
+  Future<void> _ensureTheme(int forLevel) async {
+    final t = themeForLevel(forLevel);
+    if (identical(t, _appliedTheme)) return;
+    _materials = await buildCubeMaterials(palette: t.palette);
+    _shardMaterials = [for (final c in t.palette) Material.color(c)];
+    _appliedTheme = t;
+    // Свет главы: направление у всех тем одно (панорамы рисуют светило там,
+    // куда светит свет сцены), меняются фон и вес солнца.
+    lighting.set(
+      Lighting(
+        ambient: t.ambient,
+        sun: t.sun,
+        sunDirection: graphics.sunDirection?.clone(),
+      ),
+    );
+    // Небо главы грузится асинхронно (декод + кубмапа в изоляте). Пока оно не
+    // готово, над новым светом и туманом висела бы панорама ПРОШЛОЙ главы (и
+    // навсегда, если ассет не загрузится) — ставим дешёвый градиент цветов
+    // темы (грань 64 — копейки), панорама подменит его сама.
+    environment = Environment.gradient(
+      top: t.uiTop,
+      horizon: t.uiBottom,
+      bottom: t.fogColor,
+      faceSize: 64,
+    );
+    _forceRender = true;
+    unawaited(_applySky());
+  }
+
+  /// Окружение-360 темы (кэш [SkyEnvironment] по ассету, конверсия одна на
+  /// жизнь кэша): небо вращается вместе с орбитой камеры, светило на панораме
+  /// стоит там, куда светит свет сцены. До готовности кубмапы фон — градиент
+  /// цветов темы (см. [_ensureTheme]), подмена глазу почти не заметна.
+  Future<void> _applySky() async {
+    final t = _appliedTheme;
+    if (t == null) return;
+    try {
+      final env = await SkyEnvironment.load(t.skyAsset);
+      // Пока собиралась кубмапа, глава могла смениться — не откатываем небо.
+      if (!identical(t, _appliedTheme)) return;
+      if (!identical(environment, env)) {
+        environment = env;
+        _forceRender = true; // dirty-рендер: показать небо без ввода игрока
+      }
+    } catch (e) {
+      debugPrint('TapAwayGame: небо-360 не загрузилось: $e'); // остаётся градиент
+    }
+  }
+
   /// Построить уровень [n] с нуля (обнуляет прогресс уровня; используется и для
   /// рестарта — генератор детерминирован по номеру, уровень будет тем же).
   /// Стирает сохранённую партию: свежий уровень восстанавливать не нужно.
+  /// Асинхронность внутри: на границе глав сначала перепекается тема (атласы
+  /// под палитру, свет, небо), затем собирается доска; внутри главы — сразу.
+  /// Загрузка уже идёт — повторный вызов игнорируем: на границе глав _loadLevel
+  /// висит на перепечке атласов, карточка победы ещё на экране и кнопка
+  /// «ДАЛЬШЕ» активна — без гарда второй тап запускал бы вторую перепечку и
+  /// вторую сборку доски поверх первой.
+  Future<void>? _loadJob;
+
   void loadLevel(int n) {
-    _undoStack.clear();
-    canUndo.value = false;
+    if (_loadJob != null) return;
+    _loadJob = _loadLevel(n).whenComplete(() => _loadJob = null);
+  }
+
+  Future<void> _loadLevel(int n) async {
+    await _ensureTheme(n);
+    _undoSnapshot = null; // отменять на свежем уровне нечего
     stars.value = 0;
     _build(n);
     unawaited(_clearSave());
@@ -252,6 +394,7 @@ class TapAwayGame extends Engine3D {
     List<LevelCube>? board,
     int? savedTaps,
     int? savedHammers,
+    int? savedUndos,
     bool resetView = true,
   }) {
     final data = LevelGenerator.generate(n, paletteSize: kCubePalette.length);
@@ -324,11 +467,26 @@ class TapAwayGame extends Engine3D {
     remaining.value = _cubes.length; // осталось на доске
     taps.value = savedTaps ?? 0;
     won.value = false;
+    nextGated.value = false;
     hammers.value = savedHammers ?? _hammersPerLevel;
     hammerArmed.value = false;
+    undos.value = savedUndos ?? _undosPerLevel;
+    _refreshCanUndo(); // заряды/снимок могли смениться — пересчитать доступность
+    _shards.clear(); // осколки прошлой доски в новую не переносим
+    _ghost = null;
   }
 
-  void nextLevel() => loadLevel(level.value + 1);
+  /// Следующий уровень. «Звёздные ворота» проверяются ЗАНОВО в момент нажатия:
+  /// [nextGated] считается асинхронно после победы, и на первых кадрах карточки
+  /// он ещё false — доверять снимку нельзя (обход ворот быстрым тапом). Чтение
+  /// идёт из Dart-кэша prefs — свежая звезда этого уровня уже видна.
+  void nextLevel() => unawaited(_nextLevelIfOpen());
+
+  Future<void> _nextLevelIfOpen() async {
+    await _updateNextGate(); // авторитетная проверка на момент нажатия
+    if (nextGated.value) return; // кнопка сама перерисуется в «К ВОРОТАМ»
+    loadLevel(level.value + 1);
+  }
 
   void restartLevel() => loadLevel(level.value);
 
@@ -354,6 +512,7 @@ class TapAwayGame extends Engine3D {
       board: board,
       savedTaps: taps.value,
       savedHammers: hammers.value,
+      savedUndos: undos.value,
       resetView: false,
     );
   }
@@ -398,6 +557,7 @@ class TapAwayGame extends Engine3D {
         board: board,
         savedTaps: map['taps'] as int?,
         savedHammers: map['hammers'] as int?,
+        savedUndos: map['undos'] as int?,
       );
       return true;
     } catch (_) {
@@ -428,6 +588,9 @@ class TapAwayGame extends Engine3D {
           'board': board,
           'taps': taps.value,
           'hammers': hammers.value,
+          // Заряды отмен — такой же расходник уровня, как молотки: без них
+          // сворачивание игры дарило бы полный комплект отмен заново.
+          'undos': undos.value,
         }),
       );
     } catch (_) {}
@@ -477,6 +640,7 @@ class TapAwayGame extends Engine3D {
   }
 
   void _updateGame(double dt) {
+    _animTime += dt; // часы окна анимаций (см. keepAlive)
     // 1) Орбита: во время драга кластер «следует за пальцем», после отпускания
     //    докручивается по инерции с затуханием. cameraMoved помечает кадр
     //    «грязным» для dirty-рендера (см. needsRender).
@@ -535,10 +699,38 @@ class TapAwayGame extends Engine3D {
     // 2.5) Перезапекаем AO-меши кубиков, чьё окружение изменилось после хода.
     final meshesChanged = _rebuildDirtyMeshes();
 
-    // Сцена «грязная», если двигалась камера/кубики, перезапекались меши или
-    // запрошена перерисовка (первый кадр, загрузка уровня). Иначе кадр не
+    // 2.6) Осколки: полёт с гравитацией, вращение, ужимание к концу жизни.
+    if (_shards.isNotEmpty) {
+      for (final s in _shards) {
+        s.t += dt;
+        s.vel.y -= 16 * dt; // гравитация
+        s.obj.transform.position.addScaled(s.vel, dt);
+        s.obj.transform
+          ..yaw += s.spinYaw * dt
+          ..pitch += s.spinPitch * dt;
+        // Последняя треть жизни — ужимание в точку (исчезает без «щелчка»).
+        final k = (1 - s.t / s.life).clamp(0.0, 1.0);
+        final sc = s.baseScale * (k < 0.35 ? k / 0.35 : 1.0);
+        s.obj.transform.scale.setValues(sc, sc, sc);
+      }
+      _shards.removeWhere((s) => s.t >= s.life);
+    }
+
+    // 2.7) Призрак пути: живёт долю секунды после нажатия и исчезает.
+    if (_ghost != null) {
+      _ghostT += dt;
+      if (_ghostT >= _ghostLife) _ghost = null;
+    }
+
+    // Сцена «грязная», если двигалась камера/кубики, перезапекались меши,
+    // открыто окно анимаций (осколки/призрак/будущие твины — см. keepAlive)
+    // или запрошена перерисовка (первый кадр, загрузка уровня). Иначе кадр не
     // меняется — рендер пропустим.
-    _needsRender = cameraMoved || cubesMoved || meshesChanged || _forceRender;
+    _needsRender = cameraMoved ||
+        cubesMoved ||
+        meshesChanged ||
+        _animTime < _animUntil ||
+        _forceRender;
     _forceRender = false;
 
     // 3) Кубики этого кадра. Полностью замурованные (все 26 соседей на месте)
@@ -552,12 +744,25 @@ class TapAwayGame extends Engine3D {
       transientObjects = [
         for (final c in _cubes)
           if (c.state != CubeState.idle || !_isBuried(c)) c.obj,
+        for (final s in _shards) s.obj,
+        ?_ghost,
       ];
     }
 
     // 4) Камера на орбите вокруг центра кластера. Дистанция — под меньшую
     //    сторону экрана, чтобы фигура целиком влезала и в портрете, и в ландшафте.
     _orbitDist = _fitCameraDistance();
+
+    // Туман глубины: дальняя сторона фигуры мягко тонируется цветом темы —
+    // передний план отделяется, объём читается силуэтом. Дальности пляшут от
+    // дистанции орбиты (размер уровня, зум), поэтому перенастраиваем каждый
+    // кадр — setFog дешёвый (несколько полей рендерера). Фон (skybox) туман
+    // не трогает: вес считается по вершинам геометрии.
+    renderer3d.setFog(
+      start: _orbitDist + _boundRadius * 0.35,
+      end: _orbitDist + _boundRadius * 4.0,
+      color: theme.fogColor,
+    );
     final cp = math.cos(_orbitPitch), sp = math.sin(_orbitPitch);
     final sy = math.sin(_orbitYaw), cy = math.cos(_orbitYaw);
     camera3d.freeEye.setValues(
@@ -615,13 +820,11 @@ class TapAwayGame extends Engine3D {
     _zoomTarget = z.clamp(_minZoom, _maxZoom);
   }
 
-  /// Тап по экрану: луч в сцену, ближайший кубик — выбить, толкнуть ряд или (в
-  /// режиме молотка) разбить. onTapUp (а не Down) — чтобы начало вращения не
-  /// считалось тапом.
-  @override
-  void onTapUp(TapUpDetails details) {
-    if (!loaded || won.value || size.x <= 0 || size.y <= 0) return;
-    final p = details.localPosition;
+  /// Кубик под точкой экрана [p] — ближайший к камере из тех, по кому вообще
+  /// можно тапнуть. null — палец мимо фигуры. Общий пикинг для нажатия
+  /// (предпросмотр хода) и отпускания (сам ход): оба обязаны выбрать ОДИН
+  /// кубик, иначе призрак показывал бы путь не того, что потом улетит.
+  CubeEntity? _pickCube(Offset p) {
     final ray = Ray3D.fromScreen(
       camera3d,
       size.x / size.y,
@@ -649,14 +852,44 @@ class TapAwayGame extends Engine3D {
         hit = c;
       }
     }
+    return hit;
+  }
+
+  /// Нажатие: кубик под пальцем коротко продавливается, и над ним встаёт
+  /// «призрак пути» — куда и докуда он уедет. Отклик приходит ДО результата
+  /// хода, а заблокированный кубик заранее объясняет, почему «бодается».
+  /// Ход отсюда НЕ делается (см. [onTapUp]): жест ещё может стать вращением,
+  /// и тогда обе анимации просто догаснут сами.
+  @override
+  void onTapDown(TapDownDetails details) {
+    if (!loaded || won.value || size.x <= 0 || size.y <= 0) return;
+    final hit = _pickCube(details.localPosition);
+    if (hit == null) return;
+    hit.startPress();
+    // В режиме молотка призрак пути врал бы: кубик разобьётся на месте,
+    // а не поедет по стрелке.
+    if (!hammerArmed.value) _showGhost(hit);
+  }
+
+  /// Тап по экрану: луч в сцену, ближайший кубик — выбить, толкнуть ряд или (в
+  /// режиме молотка) разбить. Сам ход — на onTapUp (а не Down), чтобы начало
+  /// вращения не считалось тапом.
+  @override
+  void onTapUp(TapUpDetails details) {
+    if (!loaded || won.value || size.x <= 0 || size.y <= 0) return;
+    final hit = _pickCube(details.localPosition);
+    _ghost = null; // ход начался — предпросмотр больше не нужен
 
     // Режим молотка: следующий выбранный кубик разбивается независимо от стрелки.
     // Тап мимо кубиков — просто выходим из режима (не тратя молоток).
     if (hammerArmed.value) {
       if (hit != null) {
         _snapshot(); // для undo (ход меняет доску)
+        final at = hit.basePos.clone(); // точка покоя ДО старта разлёта
         _smashCube(hit);
-        _burst(p, kCubePalette[hit.colorIndex]);
+        // Удар молотком — щедрее обычного снятия: больше крошек, быстрее
+        // разлёт и белая пыль поверх цветных осколков.
+        _spawnShards(at, hit.colorIndex, count: 16, speed: 4.6, dust: true);
       } else {
         hammerArmed.value = false;
       }
@@ -675,7 +908,7 @@ class TapAwayGame extends Engine3D {
       hit.obj.mesh =
           _plainMeshes[hit.dir]!; // в полёте углы уже ничто не зажимает
       remaining.value--;
-      _burst(p, kCubePalette[hit.colorIndex]);
+      _spawnShards(hit.basePos, hit.colorIndex);
       Sfx.pop();
       _haptic(HapticFeedback.lightImpact);
       if (remaining.value == 0) _handleWin();
@@ -721,6 +954,42 @@ class TapAwayGame extends Engine3D {
         _haptic(HapticFeedback.mediumImpact);
       }
     }
+  }
+
+  /// Поставить «призрак пути» тапнутого [cube]: полупрозрачный брус от его
+  /// передней грани вдоль стрелки — до преграды (тогда кубик доедет и встанет
+  /// вплотную) или до выхода из кластера (тогда улетит совсем). Кубику,
+  /// упёршемуся в преграду ВПРИТЫК, показывать нечего: он «бодается», и пустой
+  /// призрак нулевой длины только мигал бы под пальцем.
+  void _showGhost(CubeEntity cube) {
+    final cells = _pathClear(cube)
+        ? _flyClearance(cube) // до выхода из кластера
+        : _freeCellsAhead(cube).toDouble(); // до преграды
+    if (cells < 0.5) {
+      _ghost = null;
+      return;
+    }
+    // Меш — единичный куб, поворотов нет: растягиваем его по оси стрелки на
+    // длину пути, а поперёк ужимаем — брус читается лучом, а не вторым кубиком.
+    const thin = 0.45;
+    final (dx, dy, dz) = cube.dir.step;
+    _ghost = GameObject3D(
+      mesh: _ghostMesh,
+      material: _ghostMaterial,
+      transform: Transform3D(
+        // Центр бруса: от передней грани кубика (полклетки) плюс половина длины.
+        position: cube.basePos + cube.dir.vector * (0.5 + cells / 2),
+        scale: Vector3(
+          dx != 0 ? cells : thin,
+          dy != 0 ? cells : thin,
+          dz != 0 ? cells : thin,
+        ),
+      ),
+      isStatic: false,
+    );
+    _ghostT = 0;
+    // Призрак не двигает ни камеру, ни кубики — окно анимаций держим сами.
+    keepAlive(_ghostLife);
   }
 
   /// Сколько КЛЕТОК вперёд по стрелке свободно, пока не встретится первая занятая
@@ -934,7 +1203,11 @@ class TapAwayGame extends Engine3D {
     stars.value = taps.value <= par
         ? 3
         : (taps.value <= (par * 1.6).ceil() ? 2 : 1);
-    unawaited(_saveStars(level.value, stars.value));
+    // Ворота считаем ПОСЛЕ записи звезды: свежая звезда за этот уровень входит
+    // в сумму и вполне может сама открыть следующую главу.
+    unawaited(
+      _saveStars(level.value, stars.value).then((_) => _updateNextGate()),
+    );
     Sfx.win();
     _saveProgress(level.value + 1);
     unawaited(_clearSave()); // уровень пройден — сохранённую доску стираем
@@ -946,6 +1219,22 @@ class TapAwayGame extends Engine3D {
     // победа не должна откатывать максимальный открытый уровень назад.
     final current = prefs.getInt(Progress.kLevelKey) ?? 1;
     if (nextLevel > current) await prefs.setInt(Progress.kLevelKey, nextLevel);
+  }
+
+  /// Пересчитать «звёздные ворота» перед следующим уровнем — по тому же правилу
+  /// [isLevelUnlockedByStars], которым карта запирает кружки.
+  ///
+  /// Звёзды не тратятся, сумма только растёт, поэтому у главы без порога
+  /// (первой) читать prefs незачем — выходим сразу.
+  Future<void> _updateNextGate() async {
+    final next = level.value + 1;
+    if (chapterForLevel(next).starsRequired <= 0) {
+      nextGated.value = false;
+      return;
+    }
+    final byLevel = await Progress.starsByLevel();
+    final earned = byLevel.values.fold(0, (a, b) => a + b);
+    nextGated.value = !isLevelUnlockedByStars(next, earned);
   }
 
   /// Лучшие звёзды по уровням: JSON-словарь `{ "уровень": звёзды }` в prefs.
@@ -965,9 +1254,10 @@ class TapAwayGame extends Engine3D {
 
   // ── Undo / тряска / партиклы ────────────────────────────────────────────────
 
-  /// Снимок текущей доски и счётчиков — кладём в стек ДО хода, меняющего доску.
+  /// Снимок текущей доски и счётчиков — ДО хода, меняющего доску. Снимок ОДИН:
+  /// новый ход затирает прошлый, поэтому вернуться можно только на шаг назад.
   void _snapshot() {
-    _undoStack.add((
+    _undoSnapshot = (
       board: [
         for (final c in _cubes)
           if (c.state == CubeState.idle ||
@@ -977,24 +1267,31 @@ class TapAwayGame extends Engine3D {
       ],
       taps: taps.value,
       hammers: hammers.value,
-    ));
-    if (_undoStack.length > _maxUndo) _undoStack.removeAt(0);
-    canUndo.value = true;
+    );
+    _refreshCanUndo();
   }
 
-  /// Отменить последний ход: восстановить доску и счётчики из стека. Ракурс
-  /// камеры НЕ трогаем (resetView: false), чтобы не «дёргать» вид.
+  /// Доступность отмены: нужен и снимок, и оставшийся заряд.
+  void _refreshCanUndo() =>
+      canUndo.value = _undoSnapshot != null && undos.value > 0;
+
+  /// Отменить последний ход: восстановить доску и счётчики из снимка, списав
+  /// заряд (как удар молотком). Ракурс камеры НЕ трогаем (resetView: false),
+  /// чтобы не «дёргать» вид.
   void undo() {
-    if (_undoStack.isEmpty) return;
-    final s = _undoStack.removeLast();
+    final s = _undoSnapshot;
+    if (s == null || undos.value <= 0) return;
+    // Снимок расходуется вместе с зарядом: два шага назад подряд не пройдут,
+    // даже если зарядов ещё много — сначала нужно сделать новый ход.
+    _undoSnapshot = null;
     _build(
       level.value,
       board: s.board,
       savedTaps: s.taps,
       savedHammers: s.hammers,
+      savedUndos: undos.value - 1,
       resetView: false,
     );
-    canUndo.value = _undoStack.isNotEmpty;
     Sfx.pop();
     _haptic(HapticFeedback.lightImpact);
   }
@@ -1016,70 +1313,88 @@ class TapAwayGame extends Engine3D {
     if (Settings.haptics.value) f();
   }
 
-  /// Система частиц-«сока» (компонент движка, рисуется поверх 3D-кадра). Лениво
-  /// добавляется при первом всплеске.
-  _BurstSystem? _bursts;
-
-  /// Короткий разлёт частиц в точке тапа [pos] цветом [color] — «сок» на снятие.
-  void _burst(Offset pos, Color color) {
-    var b = _bursts;
-    if (b == null) {
-      b = _BurstSystem();
-      add(b); // добавляем компонент в движок при первом всплеске
-      _bursts = b;
-    }
-    b.spawn(pos, color, _rng);
-  }
-}
-
-/// Частица-«сок»: экранная позиция/скорость + возраст. Живёт [_BurstSystem._life].
-class _Spark {
-  _Spark(this.x, this.y, this.vx, this.vy, this.color);
-  double x, y, vx, vy;
-  double age = 0;
-  final Color color;
-}
-
-/// Компонент разлёта частиц (замена flame ParticleSystemComponent). Рисуется на
-/// холсте движка при priority 10 — поверх 3D-кадра (сцена — priority 0), под
-/// Flutter-интерфейсом (он в отдельном слое Stack). Интегрирует «гравитацию»
-/// (0, 340) px/s², радиус и альфа гаснут к концу жизни.
-class _BurstSystem extends Component {
-  _BurstSystem() : super(priority: 10);
-
-  static const double _life = 0.5;
-  static const double _gravity = 340;
-  final List<_Spark> _sparks = [];
-
-  /// Породить 12 искр из точки [pos] цветом [color].
-  void spawn(Offset pos, Color color, math.Random rng) {
-    for (var i = 0; i < 12; i++) {
-      final a = rng.nextDouble() * math.pi * 2;
-      final spd = 70 + rng.nextDouble() * 150;
-      _sparks.add(
-        _Spark(pos.dx, pos.dy, math.cos(a) * spd, math.sin(a) * spd, color),
+  /// Разлёт осколков из мировой точки [at] цветом [colorIndex] палитры главы —
+  /// «сок» на снятие кубика. Пришли на смену экранным 2D-искрам: осколки живут
+  /// В МИРЕ, поэтому едут вместе с орбитой камеры, честно уходят за фигуру по
+  /// глубине и тонут в тумане главы — экранным искрам это было недоступно.
+  ///
+  /// [dust] подмешивает светлые «пылинки» (удар молотком): цветные крошки от
+  /// самого кубика плюс белая пыль от удара.
+  void _spawnShards(
+    Vector3 at,
+    int colorIndex, {
+    int count = 10,
+    double speed = 3.4,
+    bool dust = false,
+  }) {
+    // Тема ещё не применялась (сборка сцены упала) — материалов нет, молчим.
+    if (_shardMaterials.isEmpty) return;
+    final color = _shardMaterials[colorIndex % _shardMaterials.length];
+    var longest = 0.0;
+    for (var i = 0; i < count; i++) {
+      // Равномерное направление по сфере (выборка по z) плюс общий подъём
+      // вверх: получается фонтан, а не расползающийся по горизонту блин.
+      final z = _rng.nextDouble() * 2 - 1;
+      final a = _rng.nextDouble() * math.pi * 2;
+      final r = math.sqrt(1 - z * z);
+      final vel =
+          Vector3(math.cos(a) * r, z, math.sin(a) * r) *
+          (speed * (0.55 + _rng.nextDouble() * 0.65));
+      vel.y += 2.2;
+      final life = 0.42 + _rng.nextDouble() * 0.26;
+      if (life > longest) longest = life;
+      final scale = 0.7 + _rng.nextDouble() * 0.75; // крошки разного калибра
+      _shards.add(
+        _Shard(
+          obj: GameObject3D(
+            mesh: _shardMesh,
+            material: dust && i.isEven ? _dustMaterial : color,
+            transform: Transform3D(
+              position: at.clone(),
+              scale: Vector3.all(scale),
+            ),
+            isStatic: false,
+          ),
+          vel: vel,
+          life: life,
+          spinYaw: (_rng.nextDouble() * 2 - 1) * 9,
+          spinPitch: (_rng.nextDouble() * 2 - 1) * 9,
+          baseScale: scale,
+        ),
       );
     }
+    // Осколки не двигают ни камеру, ни кубики — без окна анимаций они доиграли
+    // бы в замороженном кадре dirty-рендера (см. keepAlive).
+    keepAlive(longest);
   }
+}
 
-  @override
-  void update(double dt) {
-    for (final s in _sparks) {
-      s.vy += _gravity * dt;
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.age += dt;
-    }
-    _sparks.removeWhere((s) => s.age >= _life);
-  }
+/// Осколок: 3D-крошка, разлетающаяся из точки события. Летит с гравитацией,
+/// кувыркается и в последней трети жизни ужимается в точку — см. блок 2.6
+/// в [TapAwayGame._updateGame], где это всё и интегрируется.
+class _Shard {
+  _Shard({
+    required this.obj,
+    required this.vel,
+    required this.life,
+    required this.spinYaw,
+    required this.spinPitch,
+    required this.baseScale,
+  });
 
-  @override
-  void render(Canvas canvas) {
-    final paint = Paint();
-    for (final s in _sparks) {
-      final k = (1 - s.age / _life).clamp(0.0, 1.0); // 1 → 0
-      paint.color = s.color.withValues(alpha: k);
-      canvas.drawCircle(Offset(s.x, s.y), 4.5 * k, paint);
-    }
-  }
+  final GameObject3D obj;
+
+  /// Скорость, ед/сек. Меняется на месте: гравитация тянет вниз каждый кадр.
+  final Vector3 vel;
+
+  /// Сколько живёт и сколько уже прожил, сек.
+  final double life;
+  double t = 0;
+
+  /// Угловые скорости кувырка, рад/сек.
+  final double spinYaw;
+  final double spinPitch;
+
+  /// Исходный масштаб — от него считается ужимание в конце жизни.
+  final double baseScale;
 }

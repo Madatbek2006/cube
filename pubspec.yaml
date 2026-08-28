@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1001
+version: 1.0.0+1003
 
 environment:
   sdk: ^3.10.0
@@ -56,6 +56,8 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
+  # Офлайн-кодирование 360°-панорам неба в JPEG (tool/gen_sky.dart).
+  image: ^4.8.0
 
 # Иконки приложения: фигура УРОВНЯ 1 игры, отрендеренная движком tiny3d
 # (tool/render_app_icons.dart; старый SVG-пайплайн tool/gen_logo_v2.py оставлен
@@ -91,6 +93,8 @@ flutter:
     - assets/audio/
     # Герой главного экрана — кубик уровня 1 (он же foreground иконки).
     - assets/icon/foreground.png
+    # 360°-панорамы неба (equirect) — окружения глав (tool/gen_sky.dart).
+    - assets/sky/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

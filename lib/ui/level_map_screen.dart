@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../game/chapters.dart';
 import '../game/cube_visuals.dart' show kCubePalette;
 import '../game/progress.dart';
 import 'game_screen.dart';
@@ -39,6 +40,9 @@ const int _lookahead = 30;
 class _LevelMapScreenState extends State<LevelMapScreen> {
   int? _current; // null — прогресс ещё грузится
   Map<int, int> _stars = const {};
+
+  /// Всего накоплено звёзд — «валюта» звёздных ворот (не тратится, только растёт).
+  int get _totalStars => _stars.values.fold(0, (a, b) => a + b);
   ScrollController? _scroll;
   bool _navigating = false; // защита от двойного push при быстрых тапах
 
@@ -66,7 +70,11 @@ class _LevelMapScreenState extends State<LevelMapScreen> {
     // Уровень пройден и текущий сдвинулся — плавно доезжаем до него.
     if (moved && _scroll != null && _scroll!.hasClients) {
       _scroll!.animateTo(
-        _offsetFor(level, _scroll!.position.viewportDimension),
+        _offsetFor(
+          level,
+          _scroll!.position.viewportDimension,
+          MediaQuery.paddingOf(context).top,
+        ),
         duration: const Duration(milliseconds: 600),
         curve: Curves.easeInOut,
       );
@@ -75,9 +83,14 @@ class _LevelMapScreenState extends State<LevelMapScreen> {
 
   /// Смещение прокрутки, центрирующее уровень [level] (reverse-список: offset
   /// меряется от низа, уровень n занимает [(n-1)..n]*_tileH).
-  double _offsetFor(int level, double viewport) {
+  ///
+  /// [topInset] — высота статус-бара. Лента идёт ПОД него (см. [build]), значит
+  /// верхняя полоса вьюпорта наполовину скрыта системной панелью и шапкой:
+  /// центруем по ВИДИМОЙ части, иначе кружок «ты здесь» уезжал бы вверх, под
+  /// кнопку «назад».
+  double _offsetFor(int level, double viewport, double topInset) {
     final center = (level - 1) * _tileH + _tileH / 2;
-    return math.max(0, center - viewport / 2);
+    return math.max(0, center - (viewport - topInset) / 2);
   }
 
   Future<void> _openLevel(int level) async {
@@ -100,12 +113,41 @@ class _LevelMapScreenState extends State<LevelMapScreen> {
       child: Scaffold(
         body: Container(
           decoration: menuBackground(),
-          child: SafeArea(
-            child: current == null
-                ? const SizedBox.shrink() // prefs читаются мгновенно — без спиннера
-                : Stack(
-                    children: [
-                      LayoutBuilder(
+          child: current == null
+              // Кадр до резолва prefs (он мгновенный — спиннер не нужен), но
+              // растянуть его надо: shrink схлопнул бы Container в 0×0, и вместо
+              // градиента на кадр мелькнул бы белый фон темы.
+              ? const SizedBox.expand()
+              : Stack(
+                  children: [
+                    // Лента идёт до самых краёв экрана, кроме низа.
+                    //
+                    // Обернуть её в SafeArea целиком нельзя: ListView клипует
+                    // рисование по вьюпорту, а вьюпорт, обрезанный инсетом, до
+                    // края экрана не доставал — вдоль него оставалась полоса
+                    // фонового градиента. Над белым облачным «концом ленты» это
+                    // и есть тот самый шов. По бокам он ровно такой же, просто
+                    // повёрнутый: в ландшафте вырез камеры даёт padding.left/
+                    // right, и полоса встала бы вертикально. Теперь вьюпорт
+                    // доходит до края, а у облачной ячейки верхние 60% высоты
+                    // (_CloudCapPainter.baseY = 204) — сплошное белое: с запасом
+                    // на любой статус-бар.
+                    //
+                    // Плата: кружки уровней проезжают ПОД статус-баром, где
+                    // Android забирает тапы себе. Терпимо — карта прокручивается,
+                    // кружок всегда можно подвинуть ниже. Лечить это паддингом
+                    // ленты НЕЛЬЗЯ: паддинг вернёт полосу фона, то есть шов.
+                    //
+                    // Низ — исключение: под нижней панелью навигации (Android,
+                    // 3 кнопки) тап по кружку не дойдёт совсем, а «прокрутить
+                    // ниже низа» нельзя. Боковые инсеты кружкам не нужны:
+                    // амплитуда дорожки ограничена (_pathX), она держится
+                    // центра и до вырезов не дотягивается.
+                    SafeArea(
+                      top: false,
+                      left: false,
+                      right: false,
+                      child: LayoutBuilder(
                         builder: (context, box) {
                           // Контроллер создаётся один раз, когда известна высота
                           // вьюпорта — сразу с центровкой на текущем уровне.
@@ -113,6 +155,7 @@ class _LevelMapScreenState extends State<LevelMapScreen> {
                             initialScrollOffset: _offsetFor(
                               current,
                               box.maxHeight,
+                              MediaQuery.paddingOf(context).top,
                             ),
                           );
                           return ListView.builder(
@@ -135,12 +178,30 @@ class _LevelMapScreenState extends State<LevelMapScreen> {
                                 );
                               }
                               final level = i + 1;
+                              // Уровень открыт, только если до него дошли И
+                              // «звёздные ворота» его главы уже пройдены —
+                              // иначе с карты можно было бы зайти в закрытую
+                              // главу в обход порога (правило одно на игру,
+                              // см. isLevelUnlockedByStars).
+                              final gated = !isLevelUnlockedByStars(
+                                level,
+                                _totalStars,
+                              );
                               return _LevelTile(
                                 level: level,
                                 current: current,
                                 stars: _stars[level] ?? 0,
+                                // Порог показываем на ПЕРВОМ уровне закрытой
+                                // главы: там дорога упирается в ворота, и
+                                // игроку нужно число, а не голый замок.
+                                starsRequired:
+                                    gated &&
+                                        level ==
+                                            chapterForLevel(level).firstLevel
+                                    ? chapterForLevel(level).starsRequired
+                                    : null,
                                 width: box.maxWidth,
-                                onTap: level <= current
+                                onTap: level <= current && !gated
                                     ? () => _openLevel(level)
                                     : null,
                               );
@@ -148,8 +209,13 @@ class _LevelMapScreenState extends State<LevelMapScreen> {
                           );
                         },
                       ),
-                      // Шапка поверх дорожки: назад + сумма звёзд.
-                      Padding(
+                    ),
+                    // Шапка поверх дорожки: назад + сумма звёзд. Единственное,
+                    // что обязано остаться под системными панелями, — поэтому
+                    // SafeArea теперь только здесь, а не вокруг всего экрана.
+                    SafeArea(
+                      bottom: false,
+                      child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 10,
@@ -172,7 +238,7 @@ class _LevelMapScreenState extends State<LevelMapScreen> {
                                   ),
                                   const SizedBox(width: 5),
                                   Text(
-                                    '${_stars.values.fold(0, (a, b) => a + b)}',
+                                    '$_totalStars',
                                     style: const TextStyle(
                                       fontSize: 17,
                                       fontWeight: FontWeight.w800,
@@ -185,9 +251,9 @@ class _LevelMapScreenState extends State<LevelMapScreen> {
                           ],
                         ),
                       ),
-                    ],
-                  ),
-          ),
+                    ),
+                  ],
+                ),
         ),
       ),
     );
@@ -212,18 +278,25 @@ class _LevelTile extends StatelessWidget {
     required this.stars,
     required this.width,
     required this.onTap,
+    this.starsRequired,
   });
 
   final int level;
   final int current;
   final int stars; // лучший результат (0 — не пройден/не играл)
+
+  /// Порог «звёздных ворот» под кружком — только у первого уровня закрытой
+  /// главы. null — ворот здесь нет (или они уже пройдены).
+  final int? starsRequired;
   final double width;
   final VoidCallback? onTap; // null — уровень заблокирован
 
   @override
   Widget build(BuildContext context) {
-    final isCurrent = level == current;
-    final locked = level > current;
+    // Заперт и «ещё не дошёл», и «дошёл, но ворота главы закрыты» — оба случая
+    // приходят как onTap == null, и выглядеть должны одинаково (замок).
+    final locked = onTap == null;
+    final isCurrent = level == current && !locked;
     final d = isCurrent ? 68.0 : 58.0; // текущий кружок крупнее
     final x = _pathX(level.toDouble(), width);
     // Кружок чуть выше центра ячейки — под ним остаётся место для звёзд.
@@ -308,6 +381,43 @@ class _LevelTile extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
                     child: StarsRow(count: stars, size: 15, spacing: 0.5),
+                  ),
+                // Ворота главы: сколько ВСЕГО звёзд надо накопить, чтобы сюда
+                // пустили. Без числа замок не объясняет, что делать дальше.
+                if (starsRequired != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.star_rounded,
+                              size: 14,
+                              color: kStarGold,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              '$starsRequired',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: kInk,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
               ],
             ),

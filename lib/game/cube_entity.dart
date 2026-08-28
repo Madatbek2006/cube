@@ -88,15 +88,38 @@ class CubeEntity {
   static const double _flyKillDistance = 30;
   static const double _smashKillTime = 0.55;
 
+  // Сжатие от нажатия (onTapDown): кубик коротко «продавливается» и упруго
+  // возвращается — палец чувствует отклик ещё ДО результата хода. Анимация
+  // накладывается поверх состояния (масштаб, не позиция) и живёт только в
+  // idle: любое настоящее движение снимает её (см. _clearPress).
+  double _pressT = -1; // <0 — нажатия нет
+  static const double _pressDuration = 0.20;
+  static const double _pressDepth = 0.085; // насколько «продавливается»
+
   bool get alive => state != CubeState.dead;
 
   /// Можно ли по нему тапнуть (едущий/вылетающий/мёртвый — нельзя).
   bool get tappable => state == CubeState.idle;
 
+  /// Нажатие пальцем (onTapDown): запустить сжатие. Только для стоящего кубика.
+  void startPress() {
+    if (state == CubeState.idle) _pressT = 0;
+  }
+
+  /// Снять анимацию нажатия и вернуть масштаб: настоящее движение (вылет,
+  /// доезд, смэш) не должно наследовать полупродавленный масштаб.
+  void _clearPress() {
+    if (_pressT >= 0) {
+      _pressT = -1;
+      obj.transform.scale.setValues(1, 1, 1);
+    }
+  }
+
   /// Обычный вылет вдоль стрелки (путь свободен). [clearance] — дистанция
   /// (в клетках), после которой кубик гарантированно вышел из кластера и может
   /// кувыркаться, не задевая углами стенки «шахты» (считает игра по доске).
   void startFly({double clearance = 1.3}) {
+    _clearPress();
     state = CubeState.flying;
     _t = 0;
     _smash = false;
@@ -110,6 +133,7 @@ class CubeEntity {
   /// дальше кубик, тем позже дёргается). Ничего не перемещает (клетка не меняется).
   void startNudge(Vector3 dir, [double delay = 0]) {
     if (state != CubeState.idle) return;
+    _clearPress();
     _nudgeDir.setFrom(dir);
     _t = -delay; // отрицательное время — ждём своей очереди в волне
     state = CubeState.nudging;
@@ -118,6 +142,7 @@ class CubeEntity {
   /// Удар молотком: кубик разбивается — улетает вверх, ужимаясь и вращаясь,
   /// независимо от своей стрелки.
   void startSmash() {
+    _clearPress();
     state = CubeState.flying;
     _t = 0;
     _smash = true;
@@ -129,6 +154,7 @@ class CubeEntity {
   /// на [newGrid] (и переставлена в _occupied); здесь двигаем точку покоя и
   /// запускаем анимацию доезда.
   void slideTo(GridPos newGrid, double cells) {
+    _clearPress();
     gridPos = newGrid;
     _slideStart.setFrom(basePos);
     basePos.addScaled(_dirVec, cells); // новая точка покоя — впритык к преграде
@@ -145,6 +171,14 @@ class CubeEntity {
   bool update(double dt) {
     switch (state) {
       case CubeState.idle:
+        // Сжатие от нажатия: вниз и упруго обратно (sin-дуга), затем масштаб 1.
+        if (_pressT < 0) return false;
+        _pressT += dt;
+        final k = (_pressT / _pressDuration).clamp(0.0, 1.0);
+        final s = 1 - _pressDepth * math.sin(math.pi * k);
+        obj.transform.scale.setValues(s, s, s);
+        if (_pressT >= _pressDuration) _clearPress();
+        return true;
       case CubeState.dead:
         return false;
       case CubeState.sliding:
