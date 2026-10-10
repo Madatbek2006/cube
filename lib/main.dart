@@ -1,13 +1,15 @@
-import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:tiny3d/ui/splash.dart';
 
 import 'game/chapters.dart';
 import 'game/progress.dart';
 import 'game/settings.dart';
+import 'game/sfx.dart';
 import 'game/sky_environment.dart';
 import 'ui/home_screen.dart';
+import 'ui/splash_screen.dart';
 
 /// ============================================================================
 /// ТОЧКА ВХОДА
@@ -16,14 +18,32 @@ import 'ui/home_screen.dart';
 /// 3D-головоломка «выбей все кубики» (жанр tap-away) на движке tiny3d.
 /// Навигация: главный экран (ИГРАТЬ) → карта уровней (дорожка) → игра.
 /// Прогресс (уровень/звёзды) хранится в SharedPreferences; экраны читают его
-/// через Progress сами — main ничего не ждёт и не может застрять до 1-го кадра.
+/// через Progress сами.
+///
+/// ЗАГРУЗКА — НА ЗАСТАВКЕ движка (Tiny3dSplash), как в обычных играх: полоса
+/// с подписью, пока грузятся настройки, небо главы и звуки и прогревается
+/// видеокарта; главный экран открывается готовым. Ни одна задача не держит
+/// дольше своего предела: зависший плагин настроек или звука не запрёт игру
+/// на заставке (раньше main ждал Settings.load без предела вовсе).
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Settings.load(); // звук/вибро из сохранённых настроек (ошибки гасит сам)
-  runApp(const CubeTapApp());
-  // Небо-360 греем сразу (декод + кубмапа в фоновом изоляте): пока игрок в
-  // меню, окружение успевает собраться — в игру фон приходит готовым.
-  unawaited(_warmUpSky());
+  runApp(Tiny3dSplash(
+    // Логотипу дать прочитаться, а не мелькнуть.
+    minDuration: const Duration(milliseconds: 900),
+    tasks: [
+      // Звук/вибро из сохранённых настроек (ошибки гасит сам).
+      SplashTask('Настройки', Settings.load,
+          timeout: const Duration(seconds: 3)),
+      // Небо-360 главы (декод + кубмапа в фоновом изоляте) — в игру фон
+      // приходит готовым. Раньше грелось в фоне, пока игрок в меню.
+      SplashTask('Небо', _warmUpSky, weight: 3),
+      // Пулы плееров: раньше поднимались на входе в первую партию — первый
+      // «поп» кубика мог прийти с задержкой.
+      SplashTask('Звуки', Sfx.preload, timeout: const Duration(seconds: 5)),
+    ],
+    builder: (context, p) => CubeSplash(progress: p),
+    child: const CubeTapApp(),
+  ));
   // Рекламы в этом релизе нет (SDK убран целиком — см. git-историю:
   // BottomBanner/Consent + google_mobile_ads/app_tracking_transparency).
   // Вернуть — revert коммита «убрать рекламу».
