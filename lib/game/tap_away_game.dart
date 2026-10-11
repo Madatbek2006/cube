@@ -118,11 +118,12 @@ class TapAwayGame extends Engine3D {
   /// движок или принудительная перепечка в buildScene).
   CubeTheme? _appliedTheme;
 
-  /// Текущая тема — для тумана, осколков и интерфейса (конфетти, карточки).
-  CubeTheme get theme => _appliedTheme ?? themeForLevel(initialLevel);
+  /// Текущая тема главы — для тумана, осколков и интерфейса (конфетти,
+  /// карточки). Не `theme`: это имя занял Engine3D.theme (WorldSpec движка).
+  CubeTheme get cubeTheme => _appliedTheme ?? themeForLevel(initialLevel);
 
   /// Палитра текущей темы — интерфейс красит конфетти/декор в цвета главы.
-  List<Color> get palette => theme.palette;
+  List<Color> get palette => cubeTheme.palette;
 
   /// «Чистые» меши без AO по направлениям — для вылетающих кубиков (у них соседи
   /// уже не «зажимают» углы, и один меш на направление разделяют все).
@@ -187,7 +188,9 @@ class TapAwayGame extends Engine3D {
   static const int _hammersPerLevel = 3;
 
   // ── Наблюдаемое состояние для Flutter-интерфейса ──────────────────────────
-  final ValueNotifier<int> level = ValueNotifier(1);
+  /// Сразу открываемый уровень, а не 1: пока сцена грузится, HUD иначе
+  /// показывал «УРОВЕНЬ 1» и мигал подсказкой-обучением на любом уровне.
+  late final ValueNotifier<int> level = ValueNotifier(initialLevel);
   final ValueNotifier<int> total = ValueNotifier(1);
   final ValueNotifier<int> remaining = ValueNotifier(1);
   final ValueNotifier<int> taps = ValueNotifier(0);
@@ -761,7 +764,7 @@ class TapAwayGame extends Engine3D {
     renderer3d.setFog(
       start: _orbitDist + _boundRadius * 0.35,
       end: _orbitDist + _boundRadius * 4.0,
-      color: theme.fogColor,
+      color: cubeTheme.fogColor,
     );
     final cp = math.cos(_orbitPitch), sp = math.sin(_orbitPitch);
     final sy = math.sin(_orbitYaw), cy = math.cos(_orbitYaw);

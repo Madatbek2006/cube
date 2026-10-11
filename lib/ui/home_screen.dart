@@ -179,7 +179,7 @@ class _Title extends StatelessWidget {
   }
 }
 
-/// Большая зелёная «ИГРАТЬ» с номером текущего уровня внутри.
+/// Большая зелёная «ИГРАТЬ» — «кнопка-кубик» с номером текущего уровня внутри.
 class _PlayButton extends StatelessWidget {
   const _PlayButton({required this.level, required this.onTap});
 
@@ -188,39 +188,30 @@ class _PlayButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FilledButton(
-      onPressed: onTap,
-      style: FilledButton.styleFrom(
-        backgroundColor: kAccentGreen,
-        padding: const EdgeInsets.symmetric(horizontal: 44, vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        elevation: 6,
-        shadowColor: kSoftShadow,
-      ),
+    return GameButton(
+      onTap: onTap,
+      palette: ButtonPalette.green,
+      radius: 28,
+      depth: 6,
+      padding: const EdgeInsets.fromLTRB(40, 12, 46, 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.play_arrow_rounded, size: 32),
-              SizedBox(width: 6),
-              Text(
-                'ИГРАТЬ',
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.5,
-                ),
-              ),
+              Icon(Icons.play_arrow_rounded, size: 36),
+              SizedBox(width: 4),
+              Text('ИГРАТЬ', style: TextStyle(fontSize: 27, letterSpacing: 2)),
             ],
           ),
           Text(
             'Уровень $level',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: Colors.white70,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.5,
+              color: Colors.white.withValues(alpha: 0.85),
             ),
           ),
         ],
