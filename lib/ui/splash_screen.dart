@@ -1,7 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:tiny3d/ui/splash.dart';
 
+import '../game/settings.dart';
+import '../l10n/l10n.dart';
 import 'style.dart';
+
+/// Ключи задач заставки (SplashTask.label в main.dart) — текст подписи
+/// берётся из локализации по ним.
+const String kSplashSettings = 'settings';
+const String kSplashSky = 'sky';
+const String kSplashSounds = 'sounds';
 
 /// ============================================================================
 /// ЗАСТАВКА — вид для [Tiny3dSplash] движка
@@ -25,7 +33,17 @@ class CubeSplash extends StatelessWidget {
     // трети экрана: на низком ландшафте столбик иначе не помещается.
     final hero = (size.width > size.height ? 230.0 : 300.0)
         .clamp(120.0, size.height * 0.36);
-    final label = progress.label;
+    // Своих делегатов у заставки нет (она над MaterialApp) — строки берём по
+    // языку системы или закреплённому в настройках: настройки грузятся первой
+    // задачей, дальше подписи уже на выбранном языке.
+    final s = l10nFor(Settings.language.value);
+    final label = switch (progress.label) {
+      null => null,
+      kSplashSettings => s.splashSettings,
+      kSplashSky => s.splashSky,
+      kSplashSounds => s.splashSounds,
+      final other => other,
+    };
     return Directionality(
       textDirection: TextDirection.ltr,
       child: DefaultTextStyle(
@@ -65,7 +83,7 @@ class CubeSplash extends StatelessWidget {
                 _Bar(value: progress.value),
                 const SizedBox(height: 10),
                 Text(
-                  label == null ? 'Почти готово' : '$label…',
+                  label == null ? s.splashAlmostReady : '$label…',
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,

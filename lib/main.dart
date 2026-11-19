@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tiny3d/ui/splash.dart';
 
 import 'game/chapters.dart';
@@ -8,6 +9,7 @@ import 'game/progress.dart';
 import 'game/settings.dart';
 import 'game/sfx.dart';
 import 'game/sky_environment.dart';
+import 'l10n/l10n.dart';
 import 'ui/home_screen.dart';
 import 'ui/splash_screen.dart';
 
@@ -30,16 +32,18 @@ Future<void> main() async {
   runApp(Tiny3dSplash(
     // Логотипу дать прочитаться, а не мелькнуть.
     minDuration: const Duration(milliseconds: 900),
+    // Подписи задач — ключи, а не текст: заставка рисуется до MaterialApp и
+    // переводит их сама (CubeSplash → l10nFor).
     tasks: [
-      // Звук/вибро из сохранённых настроек (ошибки гасит сам).
-      SplashTask('Настройки', Settings.load,
+      // Звук/вибро/язык из сохранённых настроек (ошибки гасит сам).
+      SplashTask(kSplashSettings, Settings.load,
           timeout: const Duration(seconds: 3)),
       // Небо-360 главы (декод + кубмапа в фоновом изоляте) — в игру фон
       // приходит готовым. Раньше грелось в фоне, пока игрок в меню.
-      SplashTask('Небо', _warmUpSky, weight: 3),
+      SplashTask(kSplashSky, _warmUpSky, weight: 3),
       // Пулы плееров: раньше поднимались на входе в первую партию — первый
       // «поп» кубика мог прийти с задержкой.
-      SplashTask('Звуки', Sfx.preload, timeout: const Duration(seconds: 5)),
+      SplashTask(kSplashSounds, Sfx.preload, timeout: const Duration(seconds: 5)),
     ],
     builder: (context, p) => CubeSplash(progress: p),
     child: const CubeTapApp(),
@@ -67,14 +71,29 @@ class CubeTapApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Cubeway',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3BB4F6)),
+    // Язык из настроек переключается на лету: новый locale пересобирает
+    // Localizations, и все экраны (включая открытую шторку) перерисовываются.
+    return ValueListenableBuilder<String?>(
+      valueListenable: Settings.language,
+      builder: (_, code, home) => MaterialApp(
+        title: 'Cubeway',
+        debugShowCheckedModeBanner: false,
+        locale: code == null ? null : Locale(code),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        localeListResolutionCallback: resolveAppLocale,
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3BB4F6)),
+        ),
+        home: home,
       ),
-      home: const HomeScreen(),
+      child: const HomeScreen(),
     );
   }
 }

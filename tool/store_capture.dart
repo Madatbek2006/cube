@@ -12,11 +12,13 @@ import 'package:cube/game/directions.dart';
 import 'package:cube/game/level_generator.dart';
 import 'package:cube/game/sky_environment.dart';
 import 'package:cube/game/tap_away_game.dart';
+import 'package:cube/l10n/l10n.dart';
 import 'package:cube/ui/game_screen.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tiny3d/engine/engine_view.dart';
@@ -61,10 +63,24 @@ const kPc = StoreDevice(
 
 /// Приложение как CubeTapApp (lib/main.dart), корень — RepaintBoundary [key]
 /// для снимков. [tickers] — включать/гасить тикеры всего дерева (скриншоты
-/// шагают игру вручную); null — тикеры работают как обычно.
-Widget storeApp(GlobalKey key, Widget home, {ValueListenable<bool>? tickers}) =>
+/// шагают игру вручную); null — тикеры работают как обычно. [locale] — язык
+/// интерфейса на снимках (ru/en/uz).
+Widget storeApp(
+  GlobalKey key,
+  Widget home, {
+  ValueListenable<bool>? tickers,
+  Locale locale = const Locale('ru'),
+}) =>
     MaterialApp(
       debugShowCheckedModeBanner: false,
+      locale: locale,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       // Roboto — системный шрифт Android.
       theme: ThemeData(
         useMaterial3: true,

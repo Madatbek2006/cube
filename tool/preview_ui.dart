@@ -5,6 +5,8 @@
 // стиля (style.dart, dialogs.dart) без эмулятора.
 //
 // Запуск: python3 tool/run_capture.py tool/preview_ui.dart
+// Другой язык интерфейса (ru по умолчанию) — в build/ui_preview/<язык>/:
+//   UI_LOCALE=uz python3 tool/run_capture.py tool/preview_ui.dart
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -12,6 +14,7 @@ import 'package:cube/game/progress.dart';
 import 'package:cube/game/settings.dart';
 import 'package:cube/game/sfx.dart';
 import 'package:cube/game/tap_away_game.dart';
+import 'package:cube/l10n/l10n.dart';
 import 'package:cube/ui/home_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -41,7 +44,12 @@ Future<void> _gameFrames(WidgetTester tester, int frames) async {
 }
 
 void main() {
-  testWidgets('превью интерфейса → build/ui_preview/', (tester) async {
+  final lang = Platform.environment['UI_LOCALE'] ?? 'ru';
+  final locale = Locale(lang);
+  final s = lookupAppLocalizations(locale);
+  // Русский — в корень, как раньше; остальные языки — в подпапку.
+  final out = lang == 'ru' ? 'build/ui_preview' : 'build/ui_preview/$lang';
+  testWidgets('превью интерфейса → $out/', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = kPhone.logical;
     addTearDown(tester.view.reset);
@@ -54,7 +62,8 @@ void main() {
     // Снимаем ВЕСЬ экран — шторки и диалоги живут в оверлее навигатора, выше
     // корня экрана (storeApp кладёт свой ключ только на home).
     final screen = GlobalKey(), inner = GlobalKey();
-    Widget app(Widget home) => RepaintBoundary(key: screen, child: storeApp(inner, home));
+    Widget app(Widget home) =>
+        RepaintBoundary(key: screen, child: storeApp(inner, home, locale: locale));
     final shots = <(String, ui.Image)>[];
     Future<void> shot(String name) async {
       final boundary = screen.currentContext!.findRenderObject()! as RenderRepaintBoundary;
@@ -70,18 +79,18 @@ void main() {
       await tester.tap(find.byIcon(Icons.settings_rounded));
       await _settle(tester);
       await shot('2_settings');
-      await tester.tap(find.text('СБРОСИТЬ ПРОГРЕСС'));
+      await tester.tap(find.text(s.resetProgress));
       await _settle(tester);
       await shot('3_reset_dialog');
       // Закрыть диалог и шторку их же кнопками (навигатор приложения живёт
       // дальше — иначе они остались бы поверх игры).
-      await tester.tap(find.text('ОТМЕНА'));
+      await tester.tap(find.text(s.cancel));
       await _settle(tester);
       // Первый крестик — кнопка в шапке шторки (второй — на выключенном
       // переключателе вибрации).
       await tester.tap(find.byIcon(Icons.close_rounded).first);
       await _settle(tester);
-      expect(find.text('Настройки'), findsNothing);
+      expect(find.text(s.settingsTitle), findsNothing);
 
       final TapAwayGame game = await openGame(tester, 19, app);
       await _gameFrames(tester, 6);
@@ -123,7 +132,7 @@ void main() {
           Paint()..color = const Color(0xFF202124));
       for (var i = 0; i < shots.length; i++) {
         final (name, img) = shots[i];
-        await writePng(img, 'build/ui_preview/$name.png', opaque: true);
+        await writePng(img, '$out/$name.png', opaque: true);
         if (i >= 6) continue;
         c.drawImageRect(
           img,
@@ -134,8 +143,8 @@ void main() {
       }
       final sheet = await rec.endRecording().toImage(
           (gap + 3 * (cw + gap)).toInt(), (gap + 2 * (ch + gap)).toInt());
-      Directory('build/ui_preview').createSync(recursive: true);
-      await writePng(sheet, 'build/ui_preview/ui_sheet.png');
+      Directory(out).createSync(recursive: true);
+      await writePng(sheet, '$out/ui_sheet.png');
       await tester.pumpWidget(const SizedBox());
     });
   }, timeout: const Timeout(Duration(minutes: 10)));

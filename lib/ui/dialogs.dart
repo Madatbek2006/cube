@@ -24,10 +24,14 @@ const Color _kScrim = Color(0x80102A47);
 
 /// Шторка снизу: «ручка», шапка (значок-медаль + заголовок + закрыть) и
 /// содержимое из [builder]. Future завершается при закрытии шторки.
+///
+/// [title] — функцией от контекста шторки, а не готовой строкой: язык можно
+/// сменить прямо в открытых настройках, и заголовок обязан перевестись вместе
+/// с содержимым.
 Future<T?> showGameSheet<T>(
   BuildContext context, {
   required IconData icon,
-  required String title,
+  required String Function(BuildContext context) title,
   required WidgetBuilder builder,
 }) {
   return showModalBottomSheet<T>(
@@ -46,7 +50,7 @@ class _GameSheet extends StatelessWidget {
   const _GameSheet({required this.icon, required this.title, required this.child});
 
   final IconData icon;
-  final String title;
+  final String Function(BuildContext context) title;
   final Widget child;
 
   @override
@@ -84,7 +88,7 @@ class _GameSheet extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      title,
+                      title(context),
                       style: const TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w900,

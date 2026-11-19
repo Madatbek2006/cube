@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../game/progress.dart';
+import '../l10n/l10n.dart';
 import 'game_screen.dart' show showGameSettings;
 import 'level_map_screen.dart';
 import 'style.dart';
@@ -197,16 +198,19 @@ class _PlayButton extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Row(
+          Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.play_arrow_rounded, size: 36),
-              SizedBox(width: 4),
-              Text('ИГРАТЬ', style: TextStyle(fontSize: 27, letterSpacing: 2)),
+              const Icon(Icons.play_arrow_rounded, size: 36),
+              const SizedBox(width: 4),
+              Text(
+                context.l10n.play,
+                style: const TextStyle(fontSize: 27, letterSpacing: 2),
+              ),
             ],
           ),
           Text(
-            'Уровень $level',
+            context.l10n.levelLabel(level),
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w800,

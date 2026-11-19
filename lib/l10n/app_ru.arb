@@ -1,0 +1,64 @@
+{
+  "@@locale": "ru",
+
+  "splashSettings": "Настройки",
+  "@splashSettings": {"description": "Заставка: подпись под полосой, пока грузятся настройки (на экране с многоточием)."},
+  "splashSky": "Небо",
+  "@splashSky": {"description": "Заставка: грузится 360°-панорама неба."},
+  "splashSounds": "Звуки",
+  "@splashSounds": {"description": "Заставка: грузятся звуковые эффекты."},
+  "splashAlmostReady": "Почти готово",
+  "@splashAlmostReady": {"description": "Заставка: все задачи завершены, вот-вот откроется главный экран."},
+
+  "play": "ИГРАТЬ",
+  "@play": {"description": "Главная кнопка главного экрана (капслоком)."},
+  "levelLabel": "Уровень {level}",
+  "@levelLabel": {
+    "description": "Подпись под «ИГРАТЬ»: текущий уровень.",
+    "placeholders": {"level": {"type": "int"}}
+  },
+  "levelBadge": "УРОВЕНЬ {level}",
+  "@levelBadge": {
+    "description": "Пилюля вверху экрана игры (капслоком).",
+    "placeholders": {"level": {"type": "int"}}
+  },
+
+  "hammerHint": "Выбери кубик, чтобы разбить",
+  "@hammerHint": {"description": "Баннер, пока включён бустер-молоток."},
+  "tutorial": "Тапай по кубикам — они вылетают по стрелке.\nВодú пальцем, чтобы крутить фигуру",
+  "@tutorial": {"description": "Подсказка-обучение на 1-м уровне, две строки."},
+
+  "levelComplete": "Уровень {level} пройден!",
+  "@levelComplete": {
+    "description": "Заголовок карточки победы.",
+    "placeholders": {"level": {"type": "int"}}
+  },
+  "tapsCount": "Тапов: {taps}",
+  "@tapsCount": {
+    "description": "Сколько тапов ушло на уровень (карточка победы).",
+    "placeholders": {"taps": {"type": "int"}}
+  },
+  "nextLevel": "ДАЛЬШЕ",
+  "@nextLevel": {"description": "Кнопка «следующий уровень» на карточке победы."},
+  "toGate": "К ВОРОТАМ",
+  "@toGate": {"description": "Та же кнопка, когда звёзд на ворота новой главы не хватает — ведёт на карту."},
+
+  "settingsTitle": "Настройки",
+  "@settingsTitle": {"description": "Заголовок шторки настроек."},
+  "sound": "Звук",
+  "@sound": {"description": "Переключатель звука."},
+  "haptics": "Вибрация",
+  "@haptics": {"description": "Переключатель вибрации."},
+  "language": "Язык",
+  "@language": {"description": "Выбор языка интерфейса."},
+  "resetProgress": "СБРОСИТЬ ПРОГРЕСС",
+  "@resetProgress": {"description": "Кнопка в настройках (капслоком)."},
+  "resetTitle": "Сбросить прогресс?",
+  "@resetTitle": {"description": "Заголовок подтверждения сброса."},
+  "resetMessage": "Уровень вернётся к 1-му, звёзды и текущая партия сотрутся.",
+  "@resetMessage": {"description": "Текст подтверждения сброса."},
+  "cancel": "ОТМЕНА",
+  "@cancel": {"description": "Кнопка отмены в подтверждении (капслоком)."},
+  "reset": "СБРОСИТЬ",
+  "@reset": {"description": "Кнопка подтверждения сброса (капслоком)."}
+}

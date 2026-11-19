@@ -1,0 +1,30 @@
+{
+  "@@locale": "uz",
+
+  "splashSettings": "Sozlamalar",
+  "splashSky": "Osmon",
+  "splashSounds": "Tovushlar",
+  "splashAlmostReady": "Deyarli tayyor",
+
+  "play": "O‘YNASH",
+  "levelLabel": "{level}-daraja",
+  "levelBadge": "{level}-DARAJA",
+
+  "hammerHint": "Sindirish uchun kubikni tanlang",
+  "tutorial": "Kubiklarga bosing — ular strelka bo‘yicha uchib chiqadi.\nShaklni aylantirish uchun barmog‘ingizni suring",
+
+  "levelComplete": "{level}-daraja o‘tildi!",
+  "tapsCount": "Bosishlar: {taps}",
+  "nextLevel": "KEYINGI",
+  "toGate": "DARVOZAGA",
+
+  "settingsTitle": "Sozlamalar",
+  "sound": "Tovush",
+  "haptics": "Tebranish",
+  "language": "Til",
+  "resetProgress": "PROGRESSNI O‘CHIRISH",
+  "resetTitle": "Progress o‘chirilsinmi?",
+  "resetMessage": "O‘yin 1-darajadan qayta boshlanadi, yulduzlar va joriy o‘yin o‘chib ketadi.",
+  "cancel": "BEKOR QILISH",
+  "reset": "O‘CHIRISH"
+}

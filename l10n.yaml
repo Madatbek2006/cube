@@ -1,0 +1,7 @@
+# Локализация интерфейса: шаблон — русский (язык, на котором игра писалась),
+# переводы en/uz. Классы генерируются в lib/l10n рядом с ARB (flutter pub get /
+# flutter gen-l10n) и коммитятся вместе с ними.
+arb-dir: lib/l10n
+template-arb-file: app_ru.arb
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations

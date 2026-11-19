@@ -7,6 +7,7 @@ import '../game/cube_visuals.dart' show kCubePalette;
 import '../game/progress.dart';
 import '../game/settings.dart';
 import '../game/tap_away_game.dart';
+import '../l10n/l10n.dart';
 import 'dialogs.dart';
 import 'style.dart';
 
@@ -226,11 +227,11 @@ class _LevelPill extends StatelessWidget {
       // FittedBox: на узких экранах пилюля зажата между кнопками верхнего
       // ряда, и без него «УРОВЕНЬ N» переносился на 2-3 строки. Одна строка
       // + автоусадка размера шрифта.
-      builder: (_, level, _) => Pill(
+      builder: (context, level, _) => Pill(
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            'УРОВЕНЬ $level',
+            context.l10n.levelBadge(level),
             maxLines: 1,
             softWrap: false,
             style: const TextStyle(
@@ -397,20 +398,24 @@ class _HintOrBanner extends StatelessWidget {
     return IgnorePointer(
       child: ListenableBuilder(
         listenable: Listenable.merge([game.taps, game.level, game.hammerArmed]),
-        builder: (_, _) {
+        builder: (context, _) {
           if (game.hammerArmed.value) {
-            return const Pill(
+            return Pill(
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.gavel_rounded, size: 20, color: Color(0xFFE8730C)),
-                  SizedBox(width: 8),
-                  Text(
-                    'Выбери кубик, чтобы разбить',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFFE8730C),
+                  const Icon(Icons.gavel_rounded, size: 20, color: Color(0xFFE8730C)),
+                  const SizedBox(width: 8),
+                  // Flexible: длинный перевод на узком экране переносится,
+                  // а не вылезает за пилюлю.
+                  Flexible(
+                    child: Text(
+                      context.l10n.hammerHint,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFFE8730C),
+                      ),
                     ),
                   ),
                 ],
@@ -421,11 +426,11 @@ class _HintOrBanner extends StatelessWidget {
           return AnimatedOpacity(
             duration: const Duration(milliseconds: 400),
             opacity: showTutorial ? 1 : 0,
-            child: const Pill(
+            child: Pill(
               child: Text(
-                'Тапай по кубикам — они вылетают по стрелке.\nВодú пальцем, чтобы крутить фигуру',
+                context.l10n.tutorial,
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: Color(0xFF1E4E79),
@@ -623,8 +628,8 @@ class _WinContentState extends State<_WinContent>
                         const SizedBox(height: 12),
                         ValueListenableBuilder<int>(
                           valueListenable: widget.game.level,
-                          builder: (_, level, _) => Text(
-                            'Уровень $level пройден!',
+                          builder: (context, level, _) => Text(
+                            context.l10n.levelComplete(level),
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontSize: 24,
@@ -636,9 +641,9 @@ class _WinContentState extends State<_WinContent>
                         const SizedBox(height: 8),
                         ValueListenableBuilder<int>(
                           valueListenable: widget.game.taps,
-                          builder: (_, taps, _) => _InfoChip(
+                          builder: (context, taps, _) => _InfoChip(
                             icon: Icons.touch_app_rounded,
-                            text: 'Тапов: $taps',
+                            text: context.l10n.tapsCount(taps),
                           ),
                         ),
                         const SizedBox(height: 22),
@@ -676,7 +681,9 @@ class _WinContentState extends State<_WinContent>
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Text(
-                                        gated ? 'К ВОРОТАМ' : 'ДАЛЬШЕ',
+                                        gated
+                                            ? ctx.l10n.toGate
+                                            : ctx.l10n.nextLevel,
                                         style: const TextStyle(fontSize: 19),
                                       ),
                                       const SizedBox(width: 6),
@@ -889,7 +896,7 @@ class _ConfettiPainter extends CustomPainter {
   bool shouldRepaint(_ConfettiPainter oldDelegate) => oldDelegate.t != t;
 }
 
-// ── Настройки (звук / вибрация / сброс прогресса) ────────────────────────────
+// ── Настройки (звук / вибрация / язык / сброс прогресса) ──────────────────────
 
 /// Шторка настроек. [game] опционален: с главного экрана настройка открывается
 /// без запущенной партии — тогда сброс прогресса чистит только SharedPreferences
@@ -901,8 +908,22 @@ Future<void> showGameSettings(BuildContext context, {TapAwayGame? game}) {
   return showGameSheet<void>(
     context,
     icon: Icons.settings_rounded,
-    title: 'Настройки',
-    builder: (ctx) => Column(
+    title: (ctx) => ctx.l10n.settingsTitle,
+    builder: (ctx) => _SettingsBody(game: game),
+  );
+}
+
+/// Содержимое шторки настроек — отдельным виджетом: строки читаются в ЕГО
+/// build, и смена языка (карточка «Язык» ниже) пересобирает его на месте.
+class _SettingsBody extends StatelessWidget {
+  const _SettingsBody({required this.game});
+
+  final TapAwayGame? game;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -911,7 +932,7 @@ Future<void> showGameSettings(BuildContext context, {TapAwayGame? game}) {
           builder: (_, on, _) => _SettingTile(
             icon: on ? Icons.volume_up_rounded : Icons.volume_off_rounded,
             palette: ButtonPalette.blue,
-            title: 'Звук',
+            title: l10n.sound,
             value: on,
             onChanged: Settings.setSound,
           ),
@@ -922,27 +943,112 @@ Future<void> showGameSettings(BuildContext context, {TapAwayGame? game}) {
           builder: (_, on, _) => _SettingTile(
             icon: Icons.vibration_rounded,
             palette: ButtonPalette.purple,
-            title: 'Вибрация',
+            title: l10n.haptics,
             value: on,
             onChanged: Settings.setHaptics,
           ),
         ),
+        const SizedBox(height: 10),
+        const _LanguageTile(),
         const SizedBox(height: 22),
         GameButton(
           palette: ButtonPalette.whiteDanger,
-          onTap: () => _confirmReset(ctx, game),
-          child: const Row(
+          onTap: () => _confirmReset(context, game),
+          child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.restart_alt_rounded, size: 22),
-              SizedBox(width: 8),
-              Text('СБРОСИТЬ ПРОГРЕСС', style: TextStyle(fontSize: 16)),
+              const Icon(Icons.restart_alt_rounded, size: 22),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  l10n.resetProgress,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 16),
+                ),
+              ),
             ],
           ),
         ),
       ],
-    ),
-  );
+    );
+  }
+}
+
+/// Карточка «Язык»: шапка как у [_SettingTile], под ней — три кнопки-кубика
+/// с самоназваниями языков. Выбранный — зелёный (как включённый переключатель).
+/// Подсвечивается язык, на котором интерфейс СЕЙЧАС (системный или
+/// закреплённый), — нажатие закрепляет выбор (Settings.setLanguage).
+class _LanguageTile extends StatelessWidget {
+  const _LanguageTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final current = Localizations.localeOf(context).languageCode;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [
+          BoxShadow(color: Color(0x2E2266AA), blurRadius: 12, offset: Offset(0, 4)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const IconBadge(
+                icon: Icons.translate_rounded,
+                palette: ButtonPalette.orange,
+                size: 42,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  context.l10n.language,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: kInk,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (final (i, (code, name)) in kLanguages.indexed) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: GameButton(
+                    palette: code == current
+                        ? ButtonPalette.green
+                        : ButtonPalette.white,
+                    radius: 14,
+                    depth: 4,
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                    onTap: code == current ? () {} : () => Settings.setLanguage(code),
+                    // FittedBox: «Oʻzbekcha» на узком экране ужимается, а не
+                    // переносится посреди слова.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        style: const TextStyle(fontSize: 15, letterSpacing: 0.3),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Строка настройки — карточка: цветной значок, название, переключатель.
@@ -999,18 +1105,19 @@ class _SettingTile extends StatelessWidget {
 }
 
 void _confirmReset(BuildContext sheetCtx, TapAwayGame? game) {
+  final l10n = sheetCtx.l10n;
   showGameDialog<void>(
     sheetCtx,
     icon: Icons.restart_alt_rounded,
     palette: ButtonPalette.red,
-    title: 'Сбросить прогресс?',
-    message: 'Уровень вернётся к 1-му, звёзды и текущая партия сотрутся.',
+    title: l10n.resetTitle,
+    message: l10n.resetMessage,
     actions: (dCtx) => [
       GameButton(
         palette: ButtonPalette.white,
         padding: const EdgeInsets.symmetric(vertical: 14),
         onTap: () => Navigator.pop(dCtx),
-        child: const Text('ОТМЕНА', style: TextStyle(fontSize: 16)),
+        child: _DialogLabel(l10n.cancel),
       ),
       GameButton(
         palette: ButtonPalette.red,
@@ -1026,8 +1133,22 @@ void _confirmReset(BuildContext sheetCtx, TapAwayGame? game) {
           Navigator.pop(dCtx); // закрыть диалог
           Navigator.pop(sheetCtx); // закрыть шторку настроек
         },
-        child: const Text('СБРОСИТЬ', style: TextStyle(fontSize: 16)),
+        child: _DialogLabel(l10n.reset),
       ),
     ],
+  );
+}
+
+/// Подпись кнопки диалога: в одну строку, длинный перевод («BEKOR QILISH»)
+/// ужимается под ширину кнопки, а не ломается на две.
+class _DialogLabel extends StatelessWidget {
+  const _DialogLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text(text, maxLines: 1, style: const TextStyle(fontSize: 16)),
   );
 }
