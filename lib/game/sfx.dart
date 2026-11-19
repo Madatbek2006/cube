@@ -23,6 +23,31 @@ class Sfx {
   static bool muted = false;
   static bool _loading = false;
 
+  /// Общий аудиоконтекст приложения — до создания плееров (SFX и музыки).
+  ///
+  /// По умолчанию audioplayers на Android при КАЖДОМ старте плеера забирает
+  /// аудиофокус целиком (AUDIOFOCUS_GAIN): «поп» кубика ставил бы на паузу и
+  /// нашу же музыку (её плеер получает потерю фокуса), и музыку игрока в
+  /// стороннем плеере. Поэтому фокус не берём вовсе — звуки игры смешиваются
+  /// с остальным. На iOS — категория ambient: тоже смешивается и уважает
+  /// беззвучный режим, как принято у игр.
+  static Future<void> configureSession() async {
+    try {
+      await AudioPlayer.global.setAudioContext(
+        AudioContext(
+          android: const AudioContextAndroid(
+            usageType: AndroidUsageType.game,
+            contentType: AndroidContentType.sonification,
+            audioFocus: AndroidAudioFocus.none,
+          ),
+          iOS: AudioContextIOS(category: AVAudioSessionCategory.ambient),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Sfx.configureSession failed: $e');
+    }
+  }
+
   // Пути внутри assets/audio/. audioplayers сам добавляет префикс assets/,
   // поэтому источник — 'audio/<файл>' (итог: assets/audio/<файл>).
   static const _pop = 'pop.wav'; // успешный вылет кубика

@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../game/chapters.dart';
 import '../game/daily.dart';
+import '../game/music.dart';
 import '../game/progress.dart';
+import '../game/skins.dart';
 import '../l10n/l10n.dart';
+import 'achievements_screen.dart';
+import 'collection_screen.dart';
 import 'game_screen.dart' show GameScreen, showGameSettings;
 import 'level_map_screen.dart';
 import 'style.dart';
@@ -28,6 +33,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Уровень дня на сегодня; null — ещё не прочитан (кнопку не показываем).
   DailyStatus? _daily;
+
+  /// В коллекции открылось что-то, чего игрок ещё не видел (точка на кнопке).
+  bool _newSkins = false;
   bool _navigating = false; // защита от двойного push при быстрых тапах
 
   @override
@@ -40,12 +48,21 @@ class _HomeScreenState extends State<HomeScreen> {
     final level = await Progress.currentLevel();
     final stars = await Progress.starsByLevel();
     final daily = await Daily.status();
+    final seen = await Skins.seenCount();
     if (!mounted) return;
     setState(() {
       _level = level;
       _totalStars = stars.values.fold(0, (a, b) => a + b);
       _daily = daily;
+      _newSkins = unlockedSkinCount(_totalStars) > seen;
     });
+    // Мелодия мира, в котором игрок реально играет: если ворота текущей главы
+    // ещё закрыты — предыдущей (то же правило, что у прогрева неба в main).
+    final chapter = chapterForLevel(level);
+    final playable = _totalStars < chapter.starsRequired && chapter.index > 0
+        ? chapter.firstLevel - 1
+        : level;
+    Music.play(themeForLevel(playable).id);
   }
 
   /// Уровень дня — после обучения (см. [Daily.kUnlockLevel]).
@@ -72,6 +89,16 @@ class _HomeScreenState extends State<HomeScreen> {
     ).push<void>(MaterialPageRoute(builder: (_) => const LevelMapScreen()));
     _navigating = false;
     _load(); // вернулись с карты/игры — прогресс мог сдвинуться
+  }
+
+  /// Открыть вторичный экран меню (достижения, коллекция) и перечитать
+  /// прогресс по возвращении: точка «новое» на коллекции гаснет.
+  Future<void> _openPage(Widget page) async {
+    if (_navigating) return;
+    _navigating = true;
+    await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
+    _navigating = false;
+    _load();
   }
 
   Future<void> _openSettings() async {
@@ -122,6 +149,19 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                       const Spacer(),
+                      RoundButton(
+                        icon: Icons.emoji_events_rounded,
+                        onTap: () => _openPage(const AchievementsScreen()),
+                      ),
+                      const SizedBox(width: 10),
+                      _Dotted(
+                        on: _newSkins,
+                        child: RoundButton(
+                          icon: Icons.palette_rounded,
+                          onTap: () => _openPage(const CollectionScreen()),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
                       RoundButton(
                         icon: Icons.settings_rounded,
                         // Без game: сброс прогресса чистит prefs напрямую.
@@ -306,6 +346,38 @@ class _DailyButton extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Красная точка «новое» в углу кнопки.
+class _Dotted extends StatelessWidget {
+  const _Dotted({required this.on, required this.child});
+
+  final bool on;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        if (on)
+          Positioned(
+            right: -1,
+            top: -1,
+            child: Container(
+              width: 14,
+              height: 14,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEE5A3E),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 2.5),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

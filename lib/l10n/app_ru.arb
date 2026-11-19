@@ -96,7 +96,7 @@
   "@resetTitle": {
     "description": "Заголовок подтверждения сброса."
   },
-  "resetMessage": "Уровень вернётся к 1-му, звёзды, серия дней и текущая партия сотрутся.",
+  "resetMessage": "Игра начнётся с 1-го уровня: звёзды, серия дней, достижения и скины сотрутся.",
   "@resetMessage": {
     "description": "Текст подтверждения сброса."
   },
@@ -142,5 +142,266 @@
   "done": "ГОТОВО",
   "@done": {
     "description": "Кнопка на карточке победы уровня дня — назад в меню (капслоком)."
+  },
+  "music": "Музыка",
+  "@music": {
+    "description": "Переключатель фоновой музыки."
+  },
+  "achievementsTitle": "Достижения",
+  "@achievementsTitle": {
+    "description": "Заголовок экрана и раздела достижений."
+  },
+  "statsTitle": "Статистика",
+  "@statsTitle": {
+    "description": "Раздел сводки игрока на экране достижений."
+  },
+  "achCount": "{done} из {total}",
+  "@achCount": {
+    "description": "Сколько достижений открыто из всех.",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "achNew": "НОВОЕ ДОСТИЖЕНИЕ",
+  "@achNew": {
+    "description": "Надпись над названием на карточке победы (капслоком)."
+  },
+  "achMore": "и ещё {count}",
+  "@achMore": {
+    "description": "Если открылось несколько достижений сразу.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statLevels": "уровней пройдено",
+  "@statLevels": {
+    "description": "Подпись под числом в сводке."
+  },
+  "statStars": "звёзд собрано",
+  "@statStars": {
+    "description": "Подпись под числом в сводке."
+  },
+  "statPerfect": "уровней на 3 звезды",
+  "@statPerfect": {
+    "description": "Подпись под процентом уровней с лучшим результатом в 3 звезды (символ ★ не используем: его нет в шрифте Android)."
+  },
+  "statCubes": "кубиков выбито",
+  "@statCubes": {
+    "description": "Подпись под числом в сводке."
+  },
+  "statBestStreak": "лучшая серия дней",
+  "@statBestStreak": {
+    "description": "Подпись под числом в сводке."
+  },
+  "statDaily": "уровней дня пройдено",
+  "@statDaily": {
+    "description": "Подпись под числом в сводке."
+  },
+  "achFirstWin": "Первый шаг",
+  "@achFirstWin": {
+    "description": "Название достижения."
+  },
+  "achLevels10": "Разогрев",
+  "@achLevels10": {
+    "description": "Название достижения."
+  },
+  "achLevels30": "Знаток фигур",
+  "@achLevels30": {
+    "description": "Название достижения."
+  },
+  "achLevels75": "Мастер кубиков",
+  "@achLevels75": {
+    "description": "Название достижения."
+  },
+  "achLevels150": "Легенда",
+  "@achLevels150": {
+    "description": "Название достижения."
+  },
+  "achStars100": "Звездопад",
+  "@achStars100": {
+    "description": "Название достижения."
+  },
+  "achStars300": "Созвездие",
+  "@achStars300": {
+    "description": "Название достижения."
+  },
+  "achPerfect10": "Точность",
+  "@achPerfect10": {
+    "description": "Название достижения."
+  },
+  "achPerfect50": "Снайпер",
+  "@achPerfect50": {
+    "description": "Название достижения."
+  },
+  "achPerfectChapter": "Безупречная глава",
+  "@achPerfectChapter": {
+    "description": "Название достижения."
+  },
+  "achCubes1000": "Тысяча кубиков",
+  "@achCubes1000": {
+    "description": "Название достижения."
+  },
+  "achCubes10000": "Кубопад",
+  "@achCubes10000": {
+    "description": "Название достижения."
+  },
+  "achNoHammer25": "Голыми руками",
+  "@achNoHammer25": {
+    "description": "Название достижения."
+  },
+  "achStreak3": "Привычка",
+  "@achStreak3": {
+    "description": "Название достижения."
+  },
+  "achStreak7": "Целая неделя",
+  "@achStreak7": {
+    "description": "Название достижения."
+  },
+  "achStreak30": "Целый месяц",
+  "@achStreak30": {
+    "description": "Название достижения."
+  },
+  "achDescLevels": "Пройди {count, plural, one{{count} уровень} few{{count} уровня} many{{count} уровней} other{{count} уровня}}",
+  "@achDescLevels": {
+    "description": "Условие достижения.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "achDescStars": "Собери {count, plural, one{{count} звезду} few{{count} звезды} many{{count} звёзд} other{{count} звезды}}",
+  "@achDescStars": {
+    "description": "Условие достижения.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "achDescPerfect": "Пройди {count, plural, one{{count} уровень} few{{count} уровня} many{{count} уровней} other{{count} уровня}} на 3 звезды",
+  "@achDescPerfect": {
+    "description": "Условие достижения.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "achDescPerfectChapter": "Пройди все уровни одной главы на 3 звезды",
+  "@achDescPerfectChapter": {
+    "description": "Условие достижения."
+  },
+  "achDescCubes": "Выбей {count, plural, one{{count} кубик} few{{count} кубика} many{{count} кубиков} other{{count} кубика}}",
+  "@achDescCubes": {
+    "description": "Условие достижения.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "achDescNoHammer": "Пройди {count, plural, one{{count} уровень} few{{count} уровня} many{{count} уровней} other{{count} уровня}} без молотка",
+  "@achDescNoHammer": {
+    "description": "Условие достижения.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "achDescStreak": "Проходи уровень дня {count, plural, one{{count} день} few{{count} дня} many{{count} дней} other{{count} дня}} подряд",
+  "@achDescStreak": {
+    "description": "Условие достижения.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "collectionTitle": "Коллекция",
+  "@collectionTitle": {
+    "description": "Заголовок экрана скинов."
+  },
+  "collectionHint": "Скины открываются за собранные звёзды — тратить их не нужно.",
+  "@collectionHint": {
+    "description": "Пояснение вверху экрана коллекции."
+  },
+  "skinCubes": "Кубики",
+  "@skinCubes": {
+    "description": "Раздел коллекции: вид граней кубика."
+  },
+  "skinArrows": "Стрелки",
+  "@skinArrows": {
+    "description": "Раздел коллекции: рисунок стрелки."
+  },
+  "skinShards": "Эффект вылета",
+  "@skinShards": {
+    "description": "Раздел коллекции: осколки при вылете кубика."
+  },
+  "skinSelected": "Выбрано",
+  "@skinSelected": {
+    "description": "Подпись под выбранным скином."
+  },
+  "skinCubeClassic": "Классика",
+  "@skinCubeClassic": {
+    "description": "Скин кубика."
+  },
+  "skinCubePastel": "Пастель",
+  "@skinCubePastel": {
+    "description": "Скин кубика: светлый матовый."
+  },
+  "skinCubeNeon": "Неон",
+  "@skinCubeNeon": {
+    "description": "Скин кубика: тёмный со светящейся рамкой."
+  },
+  "skinCubeJelly": "Мармелад",
+  "@skinCubeJelly": {
+    "description": "Скин кубика: сочный глянцевый."
+  },
+  "skinArrowClassic": "Стрелка",
+  "@skinArrowClassic": {
+    "description": "Рисунок стрелки: классический."
+  },
+  "skinArrowChevron": "Галочки",
+  "@skinArrowChevron": {
+    "description": "Рисунок стрелки: две галочки."
+  },
+  "skinArrowTriangle": "Треугольник",
+  "@skinArrowTriangle": {
+    "description": "Рисунок стрелки: треугольник."
+  },
+  "skinArrowFeather": "Стрела",
+  "@skinArrowFeather": {
+    "description": "Рисунок стрелки: стрела с оперением."
+  },
+  "skinShardsClassic": "Крошки",
+  "@skinShardsClassic": {
+    "description": "Эффект вылета: цветные осколки."
+  },
+  "skinShardsGold": "Золото",
+  "@skinShardsGold": {
+    "description": "Эффект вылета: золотые осколки."
+  },
+  "skinShardsSparkle": "Искры",
+  "@skinShardsSparkle": {
+    "description": "Эффект вылета: светящиеся искры."
+  },
+  "skinShardsConfetti": "Конфетти",
+  "@skinShardsConfetti": {
+    "description": "Эффект вылета: разноцветное конфетти."
   }
 }

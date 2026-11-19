@@ -2,7 +2,10 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'achievements.dart';
 import 'daily.dart';
+import 'skins.dart';
+import 'stats.dart';
 
 /// ============================================================================
 /// ПРОГРЕСС ИГРОКА — чтение для экранов-меню (главный, карта уровней)
@@ -50,8 +53,9 @@ class Progress {
     }
   }
 
-  /// Полный сброс прогресса: уровни, звёзды, сохранённая партия и уровень дня
-  /// с серией. Зовут и главный экран, и живая игра (TapAwayGame.resetProgress,
+  /// Полный сброс прогресса: уровни, звёзды, сохранённая партия, уровень дня
+  /// с серией, статистика, достижения и выбор скинов (без звёзд они снова
+  /// закрыты — возвращаем базовые). Зовут и главный экран, и живая игра (TapAwayGame.resetProgress,
   /// после чего она перезапускается сама) — ключи сбрасываются в одном месте.
   static Future<void> reset() async {
     try {
@@ -59,9 +63,15 @@ class Progress {
       await prefs.remove(kLevelKey);
       await prefs.remove(kSaveKey);
       await prefs.remove(kStarsKey);
-      for (final k in Daily.keys) {
+      for (final k in [
+        ...Daily.keys,
+        ...Stats.keys,
+        Achievements.kUnlockedKey,
+        ...Skins.keys,
+      ]) {
         await prefs.remove(k);
       }
     } catch (_) {}
+    Skins.resetSelection();
   }
 }

@@ -21,16 +21,20 @@ import 'package:tiny3d/settings/graphics_settings.dart';
 import 'package:tiny3d/world/game_object.dart';
 import 'package:vector_math/vector_math_64.dart' hide Vector2;
 
+import 'achievements.dart';
 import 'chapters.dart';
 import 'cube_entity.dart';
 import 'cube_visuals.dart';
 import 'daily.dart';
 import 'directions.dart';
 import 'level_generator.dart';
+import 'music.dart';
 import 'progress.dart';
 import 'settings.dart';
 import 'sfx.dart';
+import 'skins.dart';
 import 'sky_environment.dart';
+import 'stats.dart';
 
 /// ============================================================================
 /// TAP AWAY — головоломка «выбей все кубики» поверх движка tiny3d
@@ -121,6 +125,12 @@ class TapAwayGame extends Engine3D {
   /// Серия дней подряд после победы в уровне дня (0 — ещё не посчитана или
   /// это номерной уровень). Пишется в [_handleWin] асинхронно.
   final ValueNotifier<int> dailyStreak = ValueNotifier(0);
+
+  /// Достижения, открытые этой победой (карточка победы говорит «новое!»).
+  /// Пишется в [_handleWin] асинхронно — после статистики и звёзд.
+  final ValueNotifier<List<Achievement>> newAchievements = ValueNotifier(
+    const [],
+  );
 
   /// Тема уровня [n] — главы или дня.
   CubeTheme _themeFor(int n) =>
@@ -283,6 +293,15 @@ class TapAwayGame extends Engine3D {
   static final Mesh _shardMesh = Mesh(Primitives.box(0.17, 0.17, 0.17));
   static final Material _dustMaterial =
       Material.color(const Color(0xFFF4F8FF));
+
+  // Осколки скинов коллекции (см. ShardStyle): золото с искрами, светящиеся
+  // искры и плоское конфетти.
+  static final Material _goldMaterial = Material.color(const Color(0xFFFFC93C));
+  static final Material _sparkMaterial =
+      Material.color(const Color(0xFFFFFFFF), unlit: true);
+  static final Material _sparkWarmMaterial =
+      Material.color(const Color(0xFFFFF0B3), unlit: true);
+  static final Mesh _confettiMesh = Mesh(Primitives.box(0.26, 0.05, 0.18));
   List<Material> _shardMaterials = const []; // по палитре темы (см. _ensureTheme)
   final List<_Shard> _shards = [];
 
@@ -347,8 +366,15 @@ class TapAwayGame extends Engine3D {
   /// мгновенный выход.
   Future<void> _ensureTheme(int forLevel) async {
     final t = _themeFor(forLevel);
+    Music.play(t.id); // мелодия мира; тот же мир — продолжается без рывка
     if (identical(t, _appliedTheme)) return;
-    _materials = await buildCubeMaterials(palette: t.palette);
+    // Скины из коллекции читаются при сборке темы: выбор делается в меню, а
+    // каждая партия — новый движок, так что атлас всегда в свежем скине.
+    _materials = await buildCubeMaterials(
+      palette: t.palette,
+      style: Skins.cube.value,
+      arrow: Skins.arrow.value,
+    );
     _shardMaterials = [for (final c in t.palette) Material.color(c)];
     _appliedTheme = t;
     // Свет главы: направление у всех тем одно (панорамы рисуют светило там,
@@ -498,6 +524,7 @@ class TapAwayGame extends Engine3D {
 
     level.value = n;
     total.value = data.cubes.length; // полный размер уровня (для прогресс-бара)
+    newAchievements.value = const [];
     remaining.value = _cubes.length; // осталось на доске
     taps.value = savedTaps ?? 0;
     won.value = false;
@@ -1244,21 +1271,38 @@ class TapAwayGame extends Engine3D {
     stars.value = taps.value <= par
         ? 3
         : (taps.value <= (par * 1.6).ceil() ? 2 : 1);
+    // Статистика партии — снимок СЕЙЧАС: дальше всё асинхронно, а игрок может
+    // уже нажать «дальше» и сменить доску.
+    final cubes = total.value;
+    final usedHammer = hammers.value < _hammersPerLevel;
+    Future<void> recordAndCheck() async {
+      await Stats.recordWin(cubes: cubes, usedHammer: usedHammer, daily: isDaily);
+      final fresh = await Achievements.check();
+      // Доска уже другая (игрок ушёл дальше) — «новое» к ней не относится.
+      if (won.value && fresh.isNotEmpty) newAchievements.value = fresh;
+    }
+
     if (isDaily) {
       // Уровень дня: только серия (и лучшие звёзды дня). Прогресс дорожки и
       // её звёзды не трогаем — день не должен открывать главы.
       unawaited(
-        Daily.complete(dailyDay!, stars.value)
-            .then((s) => dailyStreak.value = s.streak),
+        Daily.complete(dailyDay!, stars.value).then((s) {
+          dailyStreak.value = s.streak;
+          return recordAndCheck(); // серия уже записана — достижения её видят
+        }),
       );
       Sfx.win();
       unawaited(_clearSave());
       return;
     }
     // Ворота считаем ПОСЛЕ записи звезды: свежая звезда за этот уровень входит
-    // в сумму и вполне может сама открыть следующую главу.
+    // в сумму и вполне может сама открыть следующую главу. Достижения — тоже
+    // после: «100 звёзд» должна видеть свежую звезду.
     unawaited(
-      _saveStars(level.value, stars.value).then((_) => _updateNextGate()),
+      _saveStars(level.value, stars.value).then((_) {
+        unawaited(_updateNextGate());
+        return recordAndCheck();
+      }),
     );
     Sfx.win();
     _saveProgress(level.value + 1);
@@ -1379,6 +1423,16 @@ class TapAwayGame extends Engine3D {
     // Тема ещё не применялась (сборка сцены упала) — материалов нет, молчим.
     if (_shardMaterials.isEmpty) return;
     final color = _shardMaterials[colorIndex % _shardMaterials.length];
+    // Скин осколков из коллекции: материал, форма, калибр и число крошек.
+    final style = Skins.shards.value;
+    Material materialFor(int i) => switch (style) {
+      ShardStyle.classic => dust && i.isEven ? _dustMaterial : color,
+      ShardStyle.gold => i % 3 == 0 ? _sparkWarmMaterial : _goldMaterial,
+      ShardStyle.sparkle => i.isEven ? _sparkMaterial : _sparkWarmMaterial,
+      ShardStyle.confetti =>
+        _shardMaterials[_rng.nextInt(_shardMaterials.length)],
+    };
+    if (style == ShardStyle.sparkle) count = count * 3 ~/ 2;
     var longest = 0.0;
     for (var i = 0; i < count; i++) {
       // Равномерное направление по сфере (выборка по z) плюс общий подъём
@@ -1392,12 +1446,15 @@ class TapAwayGame extends Engine3D {
       vel.y += 2.2;
       final life = 0.42 + _rng.nextDouble() * 0.26;
       if (life > longest) longest = life;
-      final scale = 0.7 + _rng.nextDouble() * 0.75; // крошки разного калибра
+      // Крошки разного калибра; искры — мельче.
+      final scale = style == ShardStyle.sparkle
+          ? 0.35 + _rng.nextDouble() * 0.4
+          : 0.7 + _rng.nextDouble() * 0.75;
       _shards.add(
         _Shard(
           obj: GameObject3D(
-            mesh: _shardMesh,
-            material: dust && i.isEven ? _dustMaterial : color,
+            mesh: style == ShardStyle.confetti ? _confettiMesh : _shardMesh,
+            material: materialFor(i),
             transform: Transform3D(
               position: at.clone(),
               scale: Vector3.all(scale),

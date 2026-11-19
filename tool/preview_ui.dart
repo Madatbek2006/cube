@@ -7,15 +7,20 @@
 // Запуск: python3 tool/run_capture.py tool/preview_ui.dart
 // Другой язык интерфейса (ru по умолчанию) — в build/ui_preview/<язык>/:
 //   UI_LOCALE=uz python3 tool/run_capture.py tool/preview_ui.dart
+import 'dart:convert' show json;
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:cube/game/daily.dart';
+import 'package:cube/game/skins.dart';
+import 'package:cube/game/stats.dart';
 import 'package:cube/game/progress.dart';
 import 'package:cube/game/settings.dart';
 import 'package:cube/game/sfx.dart';
 import 'package:cube/game/tap_away_game.dart';
 import 'package:cube/l10n/l10n.dart';
+import 'package:cube/ui/achievements_screen.dart';
+import 'package:cube/ui/collection_screen.dart';
 import 'package:cube/ui/home_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -161,6 +166,41 @@ void main() {
         await _settle(tester);
         await shot(name);
       }
+
+      // Достижения и коллекция на «середине игры»: 40 уровней, часть на 2★,
+      // ~95★ (открыта половина скинов), серия дней 5.
+      tester.view.physicalSize = kPhone.logical;
+      final midStars = {for (var l = 1; l <= 40; l++) '$l': l % 3 == 0 ? 2 : 3};
+      // ignore: invalid_use_of_visible_for_testing_member
+      SharedPreferences.setMockInitialValues({
+        Progress.kLevelKey: 41,
+        Progress.kStarsKey: json.encode(midStars),
+        Stats.kCubesKey: 6420,
+        Stats.kWinsKey: 52,
+        Stats.kNoHammerKey: 31,
+        Stats.kDailyWinsKey: 9,
+        Daily.kBestKey: 5,
+      });
+      await tester.pumpWidget(app(const AchievementsScreen(key: ValueKey('ach'))));
+      await _settle(tester);
+      await shot('14_achievements');
+      await tester.pumpWidget(app(const CollectionScreen(key: ValueKey('col'))));
+      await _settle(tester);
+      await shot('15_collection');
+
+      // Скины в игре: атлас печётся при сборке темы — выбор до openGame.
+      for (final (name, cube, arrow, level) in const [
+        ('16_skin_neon', CubeStyle.neon, ArrowStyle.feather, 19),
+        ('17_skin_pastel', CubeStyle.pastel, ArrowStyle.chevron, 33),
+        ('18_skin_jelly', CubeStyle.jelly, ArrowStyle.triangle, 63),
+      ]) {
+        Skins.cube.value = cube;
+        Skins.arrow.value = arrow;
+        await openGame(tester, level, app);
+        await _gameFrames(tester, 6);
+        await shot(name);
+      }
+      Skins.resetSelection();
 
       // Лист 3×2 из первых шести (половина размера снимка) + отдельные PNG.
       const cw = 324.0, ch = 576.0, gap = 16.0;

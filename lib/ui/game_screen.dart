@@ -3,11 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:tiny3d/engine/engine_view.dart';
 
+import '../game/achievements.dart' show Achievement;
 import '../game/cube_visuals.dart' show kCubePalette;
 import '../game/progress.dart';
+import '../game/review.dart';
 import '../game/settings.dart';
 import '../game/tap_away_game.dart';
 import '../l10n/l10n.dart';
+import 'achievements_screen.dart' show NewAchievementChip;
 import 'dialogs.dart';
 import 'style.dart';
 
@@ -595,6 +598,22 @@ class _WinContentState extends State<_WinContent>
   );
 
   @override
+  void initState() {
+    super.initState();
+    // Удачный момент попросить оценку — после 3★ (см. ReviewPrompt). С паузой:
+    // сначала игрок видит свои звёзды, потом системное окно. Таймер ставим,
+    // только если момент подходит, — лишних таймеров в тестах не плодим.
+    final game = widget.game;
+    if (!game.isDaily &&
+        ReviewPrompt.isGoodMoment(level: game.level.value, stars: game.stars.value)) {
+      Future<void>.delayed(const Duration(milliseconds: 1600), () {
+        if (!mounted) return;
+        ReviewPrompt.afterWin(level: game.level.value, stars: game.stars.value);
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();
@@ -677,6 +696,19 @@ class _WinContentState extends State<_WinContent>
                                     ),
                                   ),
                           ),
+                        // Открытые этой победой достижения — тоже асинхронно
+                        // (после статистики и звёзд).
+                        ValueListenableBuilder<List<Achievement>>(
+                          valueListenable: widget.game.newAchievements,
+                          builder: (context, fresh, _) => fresh.isEmpty
+                              ? const SizedBox.shrink()
+                              : Padding(
+                                  padding: const EdgeInsets.only(top: 10),
+                                  child: _PopIn(
+                                    child: NewAchievementChip(achievements: fresh),
+                                  ),
+                                ),
+                        ),
                         const SizedBox(height: 22),
                         // FittedBox: на узких экранах ряд из двух кнопок шире
                         // карточки — мягко ужимаем.
@@ -986,6 +1018,17 @@ class _SettingsBody extends StatelessWidget {
             title: l10n.sound,
             value: on,
             onChanged: Settings.setSound,
+          ),
+        ),
+        const SizedBox(height: 10),
+        ValueListenableBuilder<bool>(
+          valueListenable: Settings.music,
+          builder: (_, on, _) => _SettingTile(
+            icon: on ? Icons.music_note_rounded : Icons.music_off_rounded,
+            palette: ButtonPalette.green,
+            title: l10n.music,
+            value: on,
+            onChanged: Settings.setMusic,
           ),
         ),
         const SizedBox(height: 10),

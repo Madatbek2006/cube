@@ -5,9 +5,11 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tiny3d/ui/splash.dart';
 
 import 'game/chapters.dart';
+import 'game/music.dart';
 import 'game/progress.dart';
 import 'game/settings.dart';
 import 'game/sfx.dart';
+import 'game/skins.dart';
 import 'game/sky_environment.dart';
 import 'l10n/l10n.dart';
 import 'ui/home_screen.dart';
@@ -36,14 +38,21 @@ Future<void> main() async {
     // переводит их сама (CubeSplash → l10nFor).
     tasks: [
       // Звук/вибро/язык из сохранённых настроек (ошибки гасит сам).
-      SplashTask(kSplashSettings, Settings.load,
-          timeout: const Duration(seconds: 3)),
+      SplashTask(kSplashSettings, () async {
+        await Settings.load();
+        await Skins.load(); // выбранные скины коллекции
+      }, timeout: const Duration(seconds: 3)),
       // Небо-360 главы (декод + кубмапа в фоновом изоляте) — в игру фон
       // приходит готовым. Раньше грелось в фоне, пока игрок в меню.
       SplashTask(kSplashSky, _warmUpSky, weight: 3),
       // Пулы плееров: раньше поднимались на входе в первую партию — первый
       // «поп» кубика мог прийти с задержкой.
-      SplashTask(kSplashSounds, Sfx.preload, timeout: const Duration(seconds: 5)),
+      // Сначала общий аудиоконтекст (кто берёт аудиофокус), потом плееры.
+      SplashTask(kSplashSounds, () async {
+        await Sfx.configureSession();
+        await Sfx.preload();
+        await Music.init();
+      }, timeout: const Duration(seconds: 5)),
     ],
     builder: (context, p) => CubeSplash(progress: p),
     child: const CubeTapApp(),

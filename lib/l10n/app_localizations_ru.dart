@@ -76,7 +76,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get resetMessage =>
-      'Уровень вернётся к 1-му, звёзды, серия дней и текущая партия сотрутся.';
+      'Игра начнётся с 1-го уровня: звёзды, серия дней, достижения и скины сотрутся.';
 
   @override
   String get cancel => 'ОТМЕНА';
@@ -116,4 +116,253 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get done => 'ГОТОВО';
+
+  @override
+  String get music => 'Музыка';
+
+  @override
+  String get achievementsTitle => 'Достижения';
+
+  @override
+  String get statsTitle => 'Статистика';
+
+  @override
+  String achCount(int done, int total) {
+    return '$done из $total';
+  }
+
+  @override
+  String get achNew => 'НОВОЕ ДОСТИЖЕНИЕ';
+
+  @override
+  String achMore(int count) {
+    return 'и ещё $count';
+  }
+
+  @override
+  String get statLevels => 'уровней пройдено';
+
+  @override
+  String get statStars => 'звёзд собрано';
+
+  @override
+  String get statPerfect => 'уровней на 3 звезды';
+
+  @override
+  String get statCubes => 'кубиков выбито';
+
+  @override
+  String get statBestStreak => 'лучшая серия дней';
+
+  @override
+  String get statDaily => 'уровней дня пройдено';
+
+  @override
+  String get achFirstWin => 'Первый шаг';
+
+  @override
+  String get achLevels10 => 'Разогрев';
+
+  @override
+  String get achLevels30 => 'Знаток фигур';
+
+  @override
+  String get achLevels75 => 'Мастер кубиков';
+
+  @override
+  String get achLevels150 => 'Легенда';
+
+  @override
+  String get achStars100 => 'Звездопад';
+
+  @override
+  String get achStars300 => 'Созвездие';
+
+  @override
+  String get achPerfect10 => 'Точность';
+
+  @override
+  String get achPerfect50 => 'Снайпер';
+
+  @override
+  String get achPerfectChapter => 'Безупречная глава';
+
+  @override
+  String get achCubes1000 => 'Тысяча кубиков';
+
+  @override
+  String get achCubes10000 => 'Кубопад';
+
+  @override
+  String get achNoHammer25 => 'Голыми руками';
+
+  @override
+  String get achStreak3 => 'Привычка';
+
+  @override
+  String get achStreak7 => 'Целая неделя';
+
+  @override
+  String get achStreak30 => 'Целый месяц';
+
+  @override
+  String achDescLevels(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString уровня',
+      many: '$countString уровней',
+      few: '$countString уровня',
+      one: '$countString уровень',
+    );
+    return 'Пройди $_temp0';
+  }
+
+  @override
+  String achDescStars(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString звезды',
+      many: '$countString звёзд',
+      few: '$countString звезды',
+      one: '$countString звезду',
+    );
+    return 'Собери $_temp0';
+  }
+
+  @override
+  String achDescPerfect(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString уровня',
+      many: '$countString уровней',
+      few: '$countString уровня',
+      one: '$countString уровень',
+    );
+    return 'Пройди $_temp0 на 3 звезды';
+  }
+
+  @override
+  String get achDescPerfectChapter =>
+      'Пройди все уровни одной главы на 3 звезды';
+
+  @override
+  String achDescCubes(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString кубика',
+      many: '$countString кубиков',
+      few: '$countString кубика',
+      one: '$countString кубик',
+    );
+    return 'Выбей $_temp0';
+  }
+
+  @override
+  String achDescNoHammer(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString уровня',
+      many: '$countString уровней',
+      few: '$countString уровня',
+      one: '$countString уровень',
+    );
+    return 'Пройди $_temp0 без молотка';
+  }
+
+  @override
+  String achDescStreak(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString дня',
+      many: '$countString дней',
+      few: '$countString дня',
+      one: '$countString день',
+    );
+    return 'Проходи уровень дня $_temp0 подряд';
+  }
+
+  @override
+  String get collectionTitle => 'Коллекция';
+
+  @override
+  String get collectionHint =>
+      'Скины открываются за собранные звёзды — тратить их не нужно.';
+
+  @override
+  String get skinCubes => 'Кубики';
+
+  @override
+  String get skinArrows => 'Стрелки';
+
+  @override
+  String get skinShards => 'Эффект вылета';
+
+  @override
+  String get skinSelected => 'Выбрано';
+
+  @override
+  String get skinCubeClassic => 'Классика';
+
+  @override
+  String get skinCubePastel => 'Пастель';
+
+  @override
+  String get skinCubeNeon => 'Неон';
+
+  @override
+  String get skinCubeJelly => 'Мармелад';
+
+  @override
+  String get skinArrowClassic => 'Стрелка';
+
+  @override
+  String get skinArrowChevron => 'Галочки';
+
+  @override
+  String get skinArrowTriangle => 'Треугольник';
+
+  @override
+  String get skinArrowFeather => 'Стрела';
+
+  @override
+  String get skinShardsClassic => 'Крошки';
+
+  @override
+  String get skinShardsGold => 'Золото';
+
+  @override
+  String get skinShardsSparkle => 'Искры';
+
+  @override
+  String get skinShardsConfetti => 'Конфетти';
 }

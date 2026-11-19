@@ -217,7 +217,7 @@ abstract class AppLocalizations {
   /// Текст подтверждения сброса.
   ///
   /// In ru, this message translates to:
-  /// **'Уровень вернётся к 1-му, звёзды, серия дней и текущая партия сотрутся.'**
+  /// **'Игра начнётся с 1-го уровня: звёзды, серия дней, достижения и скины сотрутся.'**
   String get resetMessage;
 
   /// Кнопка отмены в подтверждении (капслоком).
@@ -267,6 +267,324 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'ГОТОВО'**
   String get done;
+
+  /// Переключатель фоновой музыки.
+  ///
+  /// In ru, this message translates to:
+  /// **'Музыка'**
+  String get music;
+
+  /// Заголовок экрана и раздела достижений.
+  ///
+  /// In ru, this message translates to:
+  /// **'Достижения'**
+  String get achievementsTitle;
+
+  /// Раздел сводки игрока на экране достижений.
+  ///
+  /// In ru, this message translates to:
+  /// **'Статистика'**
+  String get statsTitle;
+
+  /// Сколько достижений открыто из всех.
+  ///
+  /// In ru, this message translates to:
+  /// **'{done} из {total}'**
+  String achCount(int done, int total);
+
+  /// Надпись над названием на карточке победы (капслоком).
+  ///
+  /// In ru, this message translates to:
+  /// **'НОВОЕ ДОСТИЖЕНИЕ'**
+  String get achNew;
+
+  /// Если открылось несколько достижений сразу.
+  ///
+  /// In ru, this message translates to:
+  /// **'и ещё {count}'**
+  String achMore(int count);
+
+  /// Подпись под числом в сводке.
+  ///
+  /// In ru, this message translates to:
+  /// **'уровней пройдено'**
+  String get statLevels;
+
+  /// Подпись под числом в сводке.
+  ///
+  /// In ru, this message translates to:
+  /// **'звёзд собрано'**
+  String get statStars;
+
+  /// Подпись под процентом уровней с лучшим результатом в 3 звезды (символ ★ не используем: его нет в шрифте Android).
+  ///
+  /// In ru, this message translates to:
+  /// **'уровней на 3 звезды'**
+  String get statPerfect;
+
+  /// Подпись под числом в сводке.
+  ///
+  /// In ru, this message translates to:
+  /// **'кубиков выбито'**
+  String get statCubes;
+
+  /// Подпись под числом в сводке.
+  ///
+  /// In ru, this message translates to:
+  /// **'лучшая серия дней'**
+  String get statBestStreak;
+
+  /// Подпись под числом в сводке.
+  ///
+  /// In ru, this message translates to:
+  /// **'уровней дня пройдено'**
+  String get statDaily;
+
+  /// Название достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Первый шаг'**
+  String get achFirstWin;
+
+  /// Название достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Разогрев'**
+  String get achLevels10;
+
+  /// Название достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Знаток фигур'**
+  String get achLevels30;
+
+  /// Название достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Мастер кубиков'**
+  String get achLevels75;
+
+  /// Название достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Легенда'**
+  String get achLevels150;
+
+  /// Название достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Звездопад'**
+  String get achStars100;
+
+  /// Название достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Созвездие'**
+  String get achStars300;
+
+  /// Название достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Точность'**
+  String get achPerfect10;
+
+  /// Название достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Снайпер'**
+  String get achPerfect50;
+
+  /// Название достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Безупречная глава'**
+  String get achPerfectChapter;
+
+  /// Название достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тысяча кубиков'**
+  String get achCubes1000;
+
+  /// Название достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Кубопад'**
+  String get achCubes10000;
+
+  /// Название достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Голыми руками'**
+  String get achNoHammer25;
+
+  /// Название достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Привычка'**
+  String get achStreak3;
+
+  /// Название достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Целая неделя'**
+  String get achStreak7;
+
+  /// Название достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Целый месяц'**
+  String get achStreak30;
+
+  /// Условие достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пройди {count, plural, one{{count} уровень} few{{count} уровня} many{{count} уровней} other{{count} уровня}}'**
+  String achDescLevels(int count);
+
+  /// Условие достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Собери {count, plural, one{{count} звезду} few{{count} звезды} many{{count} звёзд} other{{count} звезды}}'**
+  String achDescStars(int count);
+
+  /// Условие достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пройди {count, plural, one{{count} уровень} few{{count} уровня} many{{count} уровней} other{{count} уровня}} на 3 звезды'**
+  String achDescPerfect(int count);
+
+  /// Условие достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пройди все уровни одной главы на 3 звезды'**
+  String get achDescPerfectChapter;
+
+  /// Условие достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выбей {count, plural, one{{count} кубик} few{{count} кубика} many{{count} кубиков} other{{count} кубика}}'**
+  String achDescCubes(int count);
+
+  /// Условие достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пройди {count, plural, one{{count} уровень} few{{count} уровня} many{{count} уровней} other{{count} уровня}} без молотка'**
+  String achDescNoHammer(int count);
+
+  /// Условие достижения.
+  ///
+  /// In ru, this message translates to:
+  /// **'Проходи уровень дня {count, plural, one{{count} день} few{{count} дня} many{{count} дней} other{{count} дня}} подряд'**
+  String achDescStreak(int count);
+
+  /// Заголовок экрана скинов.
+  ///
+  /// In ru, this message translates to:
+  /// **'Коллекция'**
+  String get collectionTitle;
+
+  /// Пояснение вверху экрана коллекции.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скины открываются за собранные звёзды — тратить их не нужно.'**
+  String get collectionHint;
+
+  /// Раздел коллекции: вид граней кубика.
+  ///
+  /// In ru, this message translates to:
+  /// **'Кубики'**
+  String get skinCubes;
+
+  /// Раздел коллекции: рисунок стрелки.
+  ///
+  /// In ru, this message translates to:
+  /// **'Стрелки'**
+  String get skinArrows;
+
+  /// Раздел коллекции: осколки при вылете кубика.
+  ///
+  /// In ru, this message translates to:
+  /// **'Эффект вылета'**
+  String get skinShards;
+
+  /// Подпись под выбранным скином.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выбрано'**
+  String get skinSelected;
+
+  /// Скин кубика.
+  ///
+  /// In ru, this message translates to:
+  /// **'Классика'**
+  String get skinCubeClassic;
+
+  /// Скин кубика: светлый матовый.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пастель'**
+  String get skinCubePastel;
+
+  /// Скин кубика: тёмный со светящейся рамкой.
+  ///
+  /// In ru, this message translates to:
+  /// **'Неон'**
+  String get skinCubeNeon;
+
+  /// Скин кубика: сочный глянцевый.
+  ///
+  /// In ru, this message translates to:
+  /// **'Мармелад'**
+  String get skinCubeJelly;
+
+  /// Рисунок стрелки: классический.
+  ///
+  /// In ru, this message translates to:
+  /// **'Стрелка'**
+  String get skinArrowClassic;
+
+  /// Рисунок стрелки: две галочки.
+  ///
+  /// In ru, this message translates to:
+  /// **'Галочки'**
+  String get skinArrowChevron;
+
+  /// Рисунок стрелки: треугольник.
+  ///
+  /// In ru, this message translates to:
+  /// **'Треугольник'**
+  String get skinArrowTriangle;
+
+  /// Рисунок стрелки: стрела с оперением.
+  ///
+  /// In ru, this message translates to:
+  /// **'Стрела'**
+  String get skinArrowFeather;
+
+  /// Эффект вылета: цветные осколки.
+  ///
+  /// In ru, this message translates to:
+  /// **'Крошки'**
+  String get skinShardsClassic;
+
+  /// Эффект вылета: золотые осколки.
+  ///
+  /// In ru, this message translates to:
+  /// **'Золото'**
+  String get skinShardsGold;
+
+  /// Эффект вылета: светящиеся искры.
+  ///
+  /// In ru, this message translates to:
+  /// **'Искры'**
+  String get skinShardsSparkle;
+
+  /// Эффект вылета: разноцветное конфетти.
+  ///
+  /// In ru, this message translates to:
+  /// **'Конфетти'**
+  String get skinShardsConfetti;
 }
 
 class _AppLocalizationsDelegate

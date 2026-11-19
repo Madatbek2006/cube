@@ -15,6 +15,10 @@ class Settings {
   static final ValueNotifier<bool> sound = ValueNotifier(true);
   static final ValueNotifier<bool> haptics = ValueNotifier(true);
 
+  /// Фоновая музыка (отдельно от звуков: многие играют под свою музыку, но
+  /// со звуками кубиков). Слушает Music.
+  static final ValueNotifier<bool> music = ValueNotifier(true);
+
   /// Закреплённый язык интерфейса (код: 'ru' / 'en' / 'uz', см. kLanguages в
   /// lib/l10n/l10n.dart). null — как в системе. MaterialApp слушает его и
   /// переключает язык на лету.
@@ -22,6 +26,7 @@ class Settings {
 
   static const _kSound = 'set_sound';
   static const _kHaptics = 'set_haptics';
+  static const _kMusic = 'set_music';
   static const _kLanguage = 'set_lang';
 
   /// Загрузить сохранённые настройки (вызывать один раз при старте). Ошибки не
@@ -31,6 +36,7 @@ class Settings {
       final p = await SharedPreferences.getInstance();
       sound.value = p.getBool(_kSound) ?? true;
       haptics.value = p.getBool(_kHaptics) ?? true;
+      music.value = p.getBool(_kMusic) ?? true;
       language.value = p.getString(_kLanguage);
     } catch (_) {}
     Sfx.muted = !sound.value;
@@ -50,6 +56,14 @@ class Settings {
     try {
       final p = await SharedPreferences.getInstance();
       await p.setBool(_kSound, v);
+    } catch (_) {}
+  }
+
+  static Future<void> setMusic(bool v) async {
+    music.value = v;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setBool(_kMusic, v);
     } catch (_) {}
   }
 

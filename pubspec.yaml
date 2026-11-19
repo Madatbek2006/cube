@@ -46,6 +46,8 @@ dependencies:
   audioplayers: ^6.1.0 # SFX (был flame_audio — снят вместе с Flame)
   vector_math: ^2.2.0
   shared_preferences: ^2.3.0
+  # Системное окно «оцените игру» (Google Play / App Store), см. lib/game/review.dart.
+  in_app_review: ^2.0.12
   # Рекламы в этом релизе нет: google_mobile_ads + app_tracking_transparency
   # убраны вместе с BottomBanner/Consent (вернуть — revert коммита).
 
@@ -101,6 +103,8 @@ flutter:
     - assets/icon/foreground.png
     # 360°-панорамы неба (equirect) — окружения глав (tool/gen_sky.dart).
     - assets/sky/
+    # Фоновая музыка миров — процедурные петли (tool/gen_music.dart).
+    - assets/music/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

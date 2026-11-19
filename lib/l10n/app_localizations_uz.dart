@@ -76,7 +76,7 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get resetMessage =>
-      'O‘yin 1-darajadan qayta boshlanadi, yulduzlar, kunlik seriya va joriy o‘yin o‘chib ketadi.';
+      'O‘yin 1-darajadan boshlanadi: yulduzlar, kunlik seriya, yutuqlar va skinlar o‘chib ketadi.';
 
   @override
   String get cancel => 'BEKOR QILISH';
@@ -108,4 +108,205 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get done => 'TAYYOR';
+
+  @override
+  String get music => 'Musiqa';
+
+  @override
+  String get achievementsTitle => 'Yutuqlar';
+
+  @override
+  String get statsTitle => 'Statistika';
+
+  @override
+  String achCount(int done, int total) {
+    return '$total tadan $done ta';
+  }
+
+  @override
+  String get achNew => 'YANGI YUTUQ';
+
+  @override
+  String achMore(int count) {
+    return 'va yana $count ta';
+  }
+
+  @override
+  String get statLevels => 'o‘tilgan daraja';
+
+  @override
+  String get statStars => 'to‘plangan yulduz';
+
+  @override
+  String get statPerfect => '3 yulduz bilan o‘tilgan';
+
+  @override
+  String get statCubes => 'urib chiqarilgan kubik';
+
+  @override
+  String get statBestStreak => 'eng uzun kunlik seriya';
+
+  @override
+  String get statDaily => 'o‘tilgan kunlik daraja';
+
+  @override
+  String get achFirstWin => 'Birinchi qadam';
+
+  @override
+  String get achLevels10 => 'Qizishish';
+
+  @override
+  String get achLevels30 => 'Shakllar bilimdoni';
+
+  @override
+  String get achLevels75 => 'Kubiklar ustasi';
+
+  @override
+  String get achLevels150 => 'Afsona';
+
+  @override
+  String get achStars100 => 'Yulduz yomg‘iri';
+
+  @override
+  String get achStars300 => 'Yulduz turkumi';
+
+  @override
+  String get achPerfect10 => 'Aniqlik';
+
+  @override
+  String get achPerfect50 => 'Mergan';
+
+  @override
+  String get achPerfectChapter => 'Benuqson bob';
+
+  @override
+  String get achCubes1000 => 'Ming kubik';
+
+  @override
+  String get achCubes10000 => 'Kubiklar sharsharasi';
+
+  @override
+  String get achNoHammer25 => 'Yalang qo‘l bilan';
+
+  @override
+  String get achStreak3 => 'Odat';
+
+  @override
+  String get achStreak7 => 'Butun hafta';
+
+  @override
+  String get achStreak30 => 'Butun oy';
+
+  @override
+  String achDescLevels(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString ta darajani o‘ting';
+  }
+
+  @override
+  String achDescStars(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString ta yulduz to‘plang';
+  }
+
+  @override
+  String achDescPerfect(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString ta darajani 3 yulduz bilan o‘ting';
+  }
+
+  @override
+  String get achDescPerfectChapter =>
+      'Bitta bobning barcha darajalarini 3 yulduz bilan o‘ting';
+
+  @override
+  String achDescCubes(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString ta kubikni urib chiqaring';
+  }
+
+  @override
+  String achDescNoHammer(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString ta darajani bolg‘asiz o‘ting';
+  }
+
+  @override
+  String achDescStreak(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Kunlik darajani $countString kun ketma-ket o‘ting';
+  }
+
+  @override
+  String get collectionTitle => 'Kolleksiya';
+
+  @override
+  String get collectionHint =>
+      'Skinlar to‘plangan yulduzlar bilan ochiladi — ularni sarflash shart emas.';
+
+  @override
+  String get skinCubes => 'Kubiklar';
+
+  @override
+  String get skinArrows => 'Strelkalar';
+
+  @override
+  String get skinShards => 'Uchish effekti';
+
+  @override
+  String get skinSelected => 'Tanlangan';
+
+  @override
+  String get skinCubeClassic => 'Klassik';
+
+  @override
+  String get skinCubePastel => 'Pastel';
+
+  @override
+  String get skinCubeNeon => 'Neon';
+
+  @override
+  String get skinCubeJelly => 'Marmelad';
+
+  @override
+  String get skinArrowClassic => 'Ko‘rsatkich';
+
+  @override
+  String get skinArrowChevron => 'Burchaklar';
+
+  @override
+  String get skinArrowTriangle => 'Uchburchak';
+
+  @override
+  String get skinArrowFeather => 'O‘q';
+
+  @override
+  String get skinShardsClassic => 'Ushoqlar';
+
+  @override
+  String get skinShardsGold => 'Oltin';
+
+  @override
+  String get skinShardsSparkle => 'Uchqunlar';
+
+  @override
+  String get skinShardsConfetti => 'Konfetti';
 }

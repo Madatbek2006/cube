@@ -7,6 +7,7 @@ import 'package:tiny3d/render/mesh.dart';
 import 'package:vector_math/vector_math_64.dart';
 
 import 'directions.dart';
+import 'skins.dart';
 
 /// «Конфетная» палитра кубиков. Индекс цвета приходит из генератора уровня.
 const List<Color> kCubePalette = [
@@ -40,10 +41,34 @@ const List<Color> kCubePalette = [
 /// Материалы кубиков по палитре (по одному на цвет). Вызывается при загрузке
 /// движка и на границе глав: у каждой главы своя палитра (chapters.dart),
 /// атлас перепекается под её цвета. [palette] по умолчанию — базовая.
+/// [style] и [arrow] — скины из коллекции (lib/game/skins.dart).
 Future<List<Material>> buildCubeMaterials({
   List<Color> palette = kCubePalette,
+  CubeStyle style = CubeStyle.classic,
+  ArrowStyle arrow = ArrowStyle.classic,
 }) async {
-  return [for (final color in palette) Material.textured(await _buildAtlas(color))];
+  return [
+    for (final color in palette)
+      Material.textured(await _buildAtlas(color, style, arrow)),
+  ];
+}
+
+/// Нарисовать грань кубика в [rect] — тем же кодом, что и атлас: превью
+/// скинов в коллекции показывает ровно то, что окажется на кубиках.
+/// [arrowFace] — боковая грань со стрелкой; иначе — торец «точка».
+void paintCubeFace(
+  Canvas canvas,
+  Rect rect,
+  Color base, {
+  CubeStyle style = CubeStyle.classic,
+  ArrowStyle arrow = ArrowStyle.classic,
+  bool arrowFace = true,
+}) {
+  canvas.save();
+  canvas.translate(rect.left, rect.top);
+  canvas.scale(rect.width / 128, rect.height / 128);
+  _paintFace(canvas, Offset.zero, base, arrowFace ? _Decal.arrow : _Decal.dot, style, arrow);
+  canvas.restore();
 }
 
 /// Во сколько раз растеризуем атлас плотнее базовой сетки 256×256. Рисунок
@@ -52,7 +77,7 @@ Future<List<Material>> buildCubeMaterials({
 /// гранях. Размер обязан быть степенью двойки (см. CpuTexture).
 const int _kAtlasScale = 2;
 
-Future<CpuTexture> _buildAtlas(Color base) async {
+Future<CpuTexture> _buildAtlas(Color base, CubeStyle style, ArrowStyle arrow) async {
   const cell = 128.0;
   const size = 256 * _kAtlasScale;
   final recorder = ui.PictureRecorder();
@@ -60,10 +85,10 @@ Future<CpuTexture> _buildAtlas(Color base) async {
     // Рисуем в координатах базовой сетки 256, растеризуем в size×size.
     ..scale(_kAtlasScale.toDouble());
 
-  _paintFace(canvas, const Offset(0, 0), base, _Decal.arrow);
-  _paintFace(canvas, const Offset(cell, 0), base, _Decal.dot);
-  _paintFace(canvas, const Offset(0, cell), base, _Decal.cross);
-  _paintFace(canvas, const Offset(cell, cell), base, _Decal.none);
+  _paintFace(canvas, const Offset(0, 0), base, _Decal.arrow, style, arrow);
+  _paintFace(canvas, const Offset(cell, 0), base, _Decal.dot, style, arrow);
+  _paintFace(canvas, const Offset(0, cell), base, _Decal.cross, style, arrow);
+  _paintFace(canvas, const Offset(cell, cell), base, _Decal.none, style, arrow);
 
   final image = await recorder.endRecording().toImage(size, size);
   final texture = await CpuTexture.fromImage(image);
@@ -76,9 +101,56 @@ enum _Decal { arrow, dot, cross, none }
 Color _lighten(Color c, double k) => Color.lerp(c, const Color(0xFFFFFFFF), k)!;
 Color _darken(Color c, double k) => Color.lerp(c, const Color(0xFF000000), k)!;
 
-void _paintFace(Canvas canvas, Offset origin, Color base, _Decal decal) {
+void _paintFace(
+  Canvas canvas,
+  Offset origin,
+  Color base,
+  _Decal decal,
+  CubeStyle style,
+  ArrowStyle arrow,
+) {
   const s = 128.0;
   final rect = Rect.fromLTWH(origin.dx, origin.dy, s, s);
+  switch (style) {
+    case CubeStyle.classic:
+      _paintClassicBody(canvas, rect, base);
+    case CubeStyle.pastel:
+      _paintPastelBody(canvas, rect, base);
+    case CubeStyle.neon:
+      _paintNeonBody(canvas, rect, base);
+    case CubeStyle.jelly:
+      _paintJellyBody(canvas, rect, base);
+  }
+  if (decal == _Decal.none) return;
+
+  // Декаль: сначала тень (или свечение), затем сам рисунок — цвета по скину.
+  // Сдвиг тени — координатами (сдвинутой ячейкой), а не canvas.translate:
+  // поверх масштаба атласа translate даёт чуть иное сглаживание краёв.
+  void layer(Color color, Offset shift, [MaskFilter? blur]) =>
+      _drawDecal(canvas, rect.shift(shift), decal, arrow, color, blur);
+
+  switch (style) {
+    case CubeStyle.classic:
+      layer(const Color(0x33000000), const Offset(0, 4));
+      layer(const Color(0xF2FFFFFF), Offset.zero);
+    case CubeStyle.pastel:
+      // Цветной рисунок на светлой матовой грани, «выдавленный» светлой кромкой.
+      layer(const Color(0x8CFFFFFF), const Offset(0, 3));
+      layer(_darken(base, 0.24), Offset.zero);
+    case CubeStyle.neon:
+      // Светящаяся трубка: размытое свечение цвета кубика + яркая сердцевина.
+      layer(_lighten(base, 0.1), Offset.zero, const MaskFilter.blur(BlurStyle.normal, 6));
+      layer(_lighten(base, 0.62), Offset.zero);
+    case CubeStyle.jelly:
+      layer(const Color(0x40000000), const Offset(0, 5));
+      layer(const Color(0xFAFFFFFF), Offset.zero);
+  }
+}
+
+/// Классическая «конфетная» грань: тёмная кромка, выпуклая подушка с фаской,
+/// глянцевый отсвет и блик.
+void _paintClassicBody(Canvas canvas, Rect rect, Color base) {
+  const s = 128.0;
 
   // 1) Вся ячейка — тёмная кромка (это «рёбра» кубика на стыках граней).
   //    Лёгкий градиент кромки: сверху чуть светлее — рёбра «ловят свет».
@@ -143,59 +215,224 @@ void _paintFace(Canvas canvas, Offset origin, Color base, _Decal decal) {
         [const Color(0x80FFFFFF), const Color(0x00FFFFFF)],
       ),
   );
+}
 
-  if (decal == _Decal.none) return;
-
-  // 6) Декаль: сначала мягкая тень, затем белый рисунок.
+/// Рисунок грани цветом [color] (с размытием [blur] — для свечения неона).
+/// Торцы («точка» и «крест») у всех скинов одинаковы — они несут смысл
+/// «куда вылетит»; меняется только стрелка боковых граней ([arrow]).
+void _drawDecal(
+  Canvas canvas,
+  Rect rect,
+  _Decal decal,
+  ArrowStyle arrow,
+  Color color,
+  MaskFilter? blur,
+) {
   final center = rect.center;
-  void drawDecal(Color color, Offset shift) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-    switch (decal) {
-      case _Decal.arrow:
-        // Стрелка вверх: остриё + прямоугольное древко со скруглением.
-        final path = Path()
-          ..moveTo(center.dx + shift.dx, rect.top + 26 + shift.dy)
-          ..lineTo(center.dx + 30 + shift.dx, rect.top + 60 + shift.dy)
-          ..lineTo(center.dx + 12 + shift.dx, rect.top + 60 + shift.dy)
-          ..lineTo(center.dx + 12 + shift.dx, rect.bottom - 28 + shift.dy)
-          ..lineTo(center.dx - 12 + shift.dx, rect.bottom - 28 + shift.dy)
-          ..lineTo(center.dx - 12 + shift.dx, rect.top + 60 + shift.dy)
-          ..lineTo(center.dx - 30 + shift.dx, rect.top + 60 + shift.dy)
-          ..close();
-        canvas.drawPath(path, paint);
-      case _Decal.dot:
-        // «Остриё на нас»: кольцо + точка в центре.
-        final c = center + shift;
-        canvas.drawCircle(
-          c,
-          30,
-          Paint()
-            ..color = color
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 9,
-        );
-        canvas.drawCircle(c, 11, paint);
-      case _Decal.cross:
-        // «Оперение от нас»: кольцо с крестом.
-        final c = center + shift;
-        final ring = Paint()
+  final fill = Paint()
+    ..color = color
+    ..style = PaintingStyle.fill
+    ..maskFilter = blur;
+  Paint stroke(double width) => Paint()
+    ..color = color
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..maskFilter = blur;
+  final cx = center.dx;
+  switch (decal) {
+    case _Decal.arrow:
+      switch (arrow) {
+        case ArrowStyle.classic:
+          // Стрелка вверх: остриё + прямоугольное древко со скруглением.
+          final path = Path()
+            ..moveTo(cx, rect.top + 26)
+            ..lineTo(cx + 30, rect.top + 60)
+            ..lineTo(cx + 12, rect.top + 60)
+            ..lineTo(cx + 12, rect.bottom - 28)
+            ..lineTo(cx - 12, rect.bottom - 28)
+            ..lineTo(cx - 12, rect.top + 60)
+            ..lineTo(cx - 30, rect.top + 60)
+            ..close();
+          canvas.drawPath(path, fill);
+        case ArrowStyle.chevron:
+          // Две «галочки» друг над другом — читается как движение вверх.
+          final p = stroke(14);
+          for (final dy in const [0.0, 36.0]) {
+            canvas.drawPath(
+              Path()
+                ..moveTo(cx - 28, rect.top + 62 + dy)
+                ..lineTo(cx, rect.top + 33 + dy)
+                ..lineTo(cx + 28, rect.top + 62 + dy),
+              p,
+            );
+          }
+        case ArrowStyle.triangle:
+          // Крупный треугольник со скруглёнными углами (заливка + обводка
+          // тем же цветом скругляет вершины).
+          final path = Path()
+            ..moveTo(cx, rect.top + 30)
+            ..lineTo(cx + 34, rect.bottom - 34)
+            ..lineTo(cx - 34, rect.bottom - 34)
+            ..close();
+          canvas.drawPath(path, fill);
+          canvas.drawPath(path, stroke(10));
+        case ArrowStyle.feather:
+          // Стрела: тонкое древко, наконечник и оперение на хвосте.
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTRB(cx - 5, rect.top + 46, cx + 5, rect.bottom - 22),
+              const Radius.circular(4),
+            ),
+            fill,
+          );
+          final head = Path()
+            ..moveTo(cx, rect.top + 22)
+            ..lineTo(cx + 22, rect.top + 54)
+            ..lineTo(cx - 22, rect.top + 54)
+            ..close();
+          canvas.drawPath(head, fill);
+          canvas.drawPath(head, stroke(5));
+          final fletch = stroke(7);
+          for (final dy in const [0.0, 14.0]) {
+            canvas.drawPath(
+              Path()
+                ..moveTo(cx - 16, rect.bottom - 34 + dy)
+                ..lineTo(cx, rect.bottom - 48 + dy)
+                ..lineTo(cx + 16, rect.bottom - 34 + dy),
+              fletch,
+            );
+          }
+      }
+    case _Decal.dot:
+      // «Остриё на нас»: кольцо + точка в центре.
+      canvas.drawCircle(
+        center,
+        30,
+        Paint()
           ..color = color
           ..style = PaintingStyle.stroke
           ..strokeWidth = 9
-          ..strokeCap = StrokeCap.round;
-        canvas.drawCircle(c, 30, ring);
-        const a = 15.0;
-        canvas.drawLine(c + const Offset(-a, -a), c + const Offset(a, a), ring);
-        canvas.drawLine(c + const Offset(-a, a), c + const Offset(a, -a), ring);
-      case _Decal.none:
-        break;
-    }
+          ..maskFilter = blur,
+      );
+      canvas.drawCircle(center, 11, fill);
+    case _Decal.cross:
+      // «Оперение от нас»: кольцо с крестом.
+      final ring = stroke(9);
+      canvas.drawCircle(center, 30, ring);
+      const a = 15.0;
+      canvas.drawLine(center + const Offset(-a, -a), center + const Offset(a, a), ring);
+      canvas.drawLine(center + const Offset(-a, a), center + const Offset(a, -a), ring);
+    case _Decal.none:
+      break;
   }
+}
 
-  drawDecal(const Color(0x33000000), const Offset(0, 4));
-  drawDecal(const Color(0xF2FFFFFF), Offset.zero);
+/// Пастель: светлая матовая грань без глянца, мягкая кромка — спокойные
+/// «меловые» кубики.
+void _paintPastelBody(Canvas canvas, Rect rect, Color base) {
+  final p = _lighten(base, 0.45);
+  canvas.drawRect(rect, Paint()..color = _darken(p, 0.16));
+  final pillow = RRect.fromRectAndRadius(rect.deflate(6), const Radius.circular(26));
+  canvas.drawRRect(
+    pillow,
+    Paint()
+      ..shader = ui.Gradient.linear(
+        rect.topCenter,
+        rect.bottomCenter,
+        [_lighten(p, 0.3), p, _darken(p, 0.07)],
+        [0.0, 0.5, 1.0],
+      ),
+  );
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(rect.deflate(10), const Radius.circular(22)),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..color = const Color(0x66FFFFFF),
+  );
+}
+
+/// Неон: почти чёрная грань со светящейся рамкой цвета кубика.
+void _paintNeonBody(Canvas canvas, Rect rect, Color base) {
+  canvas.drawRect(rect, Paint()..color = _darken(base, 0.9));
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(rect.deflate(6), const Radius.circular(22)),
+    Paint()
+      ..shader = ui.Gradient.linear(
+        rect.topCenter,
+        rect.bottomCenter,
+        [_darken(base, 0.66), _darken(base, 0.8)],
+      ),
+  );
+  final rim = RRect.fromRectAndRadius(rect.deflate(12), const Radius.circular(18));
+  canvas.drawRRect(
+    rim,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 9
+      ..color = base
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+  );
+  canvas.drawRRect(
+    rim,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5
+      ..color = _lighten(base, 0.45),
+  );
+}
+
+/// Желе: сочная полупрозрачная на вид грань — светлая середина, свечение
+/// снизу (как свет сквозь мармелад) и большой глянцевый блик.
+void _paintJellyBody(Canvas canvas, Rect rect, Color base) {
+  const s = 128.0;
+  canvas.drawRect(
+    rect,
+    Paint()
+      ..shader = ui.Gradient.linear(
+        rect.topCenter,
+        rect.bottomCenter,
+        [_darken(base, 0.24), _darken(base, 0.38)],
+      ),
+  );
+  final pillow = RRect.fromRectAndRadius(rect.deflate(6), const Radius.circular(28));
+  canvas.drawRRect(
+    pillow,
+    Paint()
+      ..shader = ui.Gradient.linear(
+        rect.topCenter,
+        rect.bottomCenter,
+        [_lighten(base, 0.5), _lighten(base, 0.18), base, _lighten(base, 0.12)],
+        [0.0, 0.35, 0.72, 1.0],
+      ),
+  );
+  canvas.drawRRect(
+    pillow,
+    Paint()
+      ..shader = ui.Gradient.radial(
+        Offset(rect.center.dx, rect.top + s * 0.95),
+        s * 0.55,
+        [_lighten(base, 0.5).withValues(alpha: 0.75), _lighten(base, 0.5).withValues(alpha: 0)],
+      ),
+  );
+  canvas.drawOval(
+    Rect.fromLTWH(rect.left + 16, rect.top + 12, s * 0.6, s * 0.28),
+    Paint()
+      ..shader = ui.Gradient.linear(
+        rect.topCenter + const Offset(0, 12),
+        rect.topCenter + const Offset(0, 12 + s * 0.28),
+        [const Color(0xB3FFFFFF), const Color(0x00FFFFFF)],
+      ),
+  );
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(rect.deflate(9), const Radius.circular(25)),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..color = const Color(0x59FFFFFF),
+  );
 }
 
 // ── Канонический меш ─────────────────────────────────────────────────────────
