@@ -30,9 +30,12 @@ class CubeSplash extends StatelessWidget {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     // Герой — как на главной (300 в портрете, 230 в ландшафте), но не выше
-    // трети экрана: на низком ландшафте столбик иначе не помещается.
+    // трети экрана: на низком ландшафте столбик иначе не помещается. Не меньше
+    // 120 — и без clamp: на первом кадре Android отдаёт экран высотой 0, и
+    // clamp(120, 0) бросал ArgumentError.
+    final cap = size.height * 0.36;
     final hero = (size.width > size.height ? 230.0 : 300.0)
-        .clamp(120.0, size.height * 0.36);
+        .clamp(120.0, cap < 120.0 ? 120.0 : cap);
     // Своих делегатов у заставки нет (она над MaterialApp) — строки берём по
     // языку системы или закреплённому в настройках: настройки грузятся первой
     // задачей, дальше подписи уже на выбранном языке.
