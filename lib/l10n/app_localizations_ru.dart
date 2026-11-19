@@ -76,11 +76,44 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get resetMessage =>
-      'Уровень вернётся к 1-му, звёзды и текущая партия сотрутся.';
+      'Уровень вернётся к 1-му, звёзды, серия дней и текущая партия сотрутся.';
 
   @override
   String get cancel => 'ОТМЕНА';
 
   @override
   String get reset => 'СБРОСИТЬ';
+
+  @override
+  String get dailyBadge => 'УРОВЕНЬ ДНЯ';
+
+  @override
+  String dailyDate(DateTime date) {
+    final intl.DateFormat dateDateFormat = intl.DateFormat.MMMMd(localeName);
+    final String dateString = dateDateFormat.format(date);
+
+    return '$dateString';
+  }
+
+  @override
+  String get dailyDone => 'Пройден · новый завтра';
+
+  @override
+  String get dailyComplete => 'Уровень дня пройден!';
+
+  @override
+  String dailyStreak(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count дня подряд',
+      many: '$count дней подряд',
+      few: '$count дня подряд',
+      one: '$count день подряд',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get done => 'ГОТОВО';
 }

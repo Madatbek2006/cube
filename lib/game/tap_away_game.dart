@@ -24,6 +24,7 @@ import 'package:vector_math/vector_math_64.dart' hide Vector2;
 import 'chapters.dart';
 import 'cube_entity.dart';
 import 'cube_visuals.dart';
+import 'daily.dart';
 import 'directions.dart';
 import 'level_generator.dart';
 import 'progress.dart';
@@ -48,7 +49,17 @@ class TapAwayGame extends Engine3D {
   // фон-градиент обязан быть цветов СВОЕЙ главы, иначе тёмная глава на долю
   // секунды вспыхивала бы голубым (движок рисует фон до первой сборки сцены).
   TapAwayGame({this.initialLevel = 1})
-    : super(graphics: _puzzleGraphics(themeForLevel(initialLevel)));
+    : dailyDay = null,
+      super(graphics: _puzzleGraphics(themeForLevel(initialLevel)));
+
+  /// Уровень дня [day] (см. lib/game/daily.dart): фигура и тема — от дня, а не
+  /// от номера; номер уровня — 0. Прогресс дорожки (уровень, звёзды, её
+  /// сохранёнку) такая партия не трогает: у неё свой слот сохранения, а победа
+  /// пишет только серию дней (Daily.complete).
+  TapAwayGame.daily(int day)
+    : initialLevel = 0,
+      dailyDay = day,
+      super(graphics: _puzzleGraphics(Daily.themeOf(day)));
 
   /// Яркая «конфетная» картинка: мягкий дневной свет, голубое небо-градиент.
   ///
@@ -102,6 +113,25 @@ class TapAwayGame extends Engine3D {
 
   final int initialLevel;
 
+  /// День головоломки в режиме «уровень дня»; null — обычный номерной уровень.
+  final int? dailyDay;
+
+  bool get isDaily => dailyDay != null;
+
+  /// Серия дней подряд после победы в уровне дня (0 — ещё не посчитана или
+  /// это номерной уровень). Пишется в [_handleWin] асинхронно.
+  final ValueNotifier<int> dailyStreak = ValueNotifier(0);
+
+  /// Тема уровня [n] — главы или дня.
+  CubeTheme _themeFor(int n) =>
+      isDaily ? Daily.themeOf(dailyDay!) : themeForLevel(n);
+
+  /// Фигура уровня [n] — номерного или дня. Обе детерминированы: рестарт и
+  /// отмена пересобирают ту же самую.
+  LevelData _generate(int n) => isDaily
+      ? LevelGenerator.daily(dailyDay!, paletteSize: kCubePalette.length)
+      : LevelGenerator.generate(n, paletteSize: kCubePalette.length);
+
   // ── Состояние уровня ───────────────────────────────────────────────────────
   final List<CubeEntity> _cubes = [];
   final Map<GridPos, CubeEntity> _occupied = {};
@@ -120,7 +150,7 @@ class TapAwayGame extends Engine3D {
 
   /// Текущая тема главы — для тумана, осколков и интерфейса (конфетти,
   /// карточки). Не `theme`: это имя занял Engine3D.theme (WorldSpec движка).
-  CubeTheme get cubeTheme => _appliedTheme ?? themeForLevel(initialLevel);
+  CubeTheme get cubeTheme => _appliedTheme ?? _themeFor(initialLevel);
 
   /// Палитра текущей темы — интерфейс красит конфетти/декор в цвета главы.
   List<Color> get palette => cubeTheme.palette;
@@ -142,8 +172,9 @@ class TapAwayGame extends Engine3D {
   final Set<CubeEntity> _aoDirty = {};
 
   /// Ключ SharedPreferences под сохранённую незавершённую партию (доску).
-  /// Единый источник ключей — Progress (его же читают экраны-меню).
-  static const String _saveKey = Progress.kSaveKey;
+  /// Единый источник ключей — Progress и Daily (их же читают экраны-меню).
+  /// У уровня дня слот свой: заглянув в него, игрок не теряет партию дорожки.
+  String get _saveKey => isDaily ? Daily.kSaveKey : Progress.kSaveKey;
 
   // ── Орбитальная камера ────────────────────────────────────────────────────
   // «Вертикальная» орбита (как в 3D-редакторах): горизонталь — рыскание вокруг
@@ -315,7 +346,7 @@ class TapAwayGame extends Engine3D {
   /// сборки доски (кубики берут материалы из [_materials]). Внутри главы —
   /// мгновенный выход.
   Future<void> _ensureTheme(int forLevel) async {
-    final t = themeForLevel(forLevel);
+    final t = _themeFor(forLevel);
     if (identical(t, _appliedTheme)) return;
     _materials = await buildCubeMaterials(palette: t.palette);
     _shardMaterials = [for (final c in t.palette) Material.color(c)];
@@ -400,7 +431,7 @@ class TapAwayGame extends Engine3D {
     int? savedUndos,
     bool resetView = true,
   }) {
-    final data = LevelGenerator.generate(n, paletteSize: kCubePalette.length);
+    final data = _generate(n);
     final cubes = board ?? data.cubes;
     _cubes.clear();
     _occupied.clear();
@@ -483,7 +514,10 @@ class TapAwayGame extends Engine3D {
   /// [nextGated] считается асинхронно после победы, и на первых кадрах карточки
   /// он ещё false — доверять снимку нельзя (обход ворот быстрым тапом). Чтение
   /// идёт из Dart-кэша prefs — свежая звезда этого уровня уже видна.
-  void nextLevel() => unawaited(_nextLevelIfOpen());
+  void nextLevel() {
+    if (isDaily) return; // у уровня дня «следующего» нет — завтра будет новый
+    unawaited(_nextLevelIfOpen());
+  }
 
   Future<void> _nextLevelIfOpen() async {
     await _updateNextGate(); // авторитетная проверка на момент нажатия
@@ -546,6 +580,9 @@ class TapAwayGame extends Engine3D {
       // остаётся в prefs и подхватится при возврате в «свой» уровень (пока её
       // не перезапишет автосейв нового — слот один, живёт последняя партия).
       if (n != initialLevel) return false;
+      // Партия дня — только своего дня: вчерашняя недорешённая фигура не должна
+      // подменить сегодняшнюю.
+      if (isDaily && map['day'] != dailyDay) return false;
       final board = <LevelCube>[
         for (final c in (map['board'] as List))
           LevelCube(
@@ -588,6 +625,7 @@ class TapAwayGame extends Engine3D {
         _saveKey,
         json.encode({
           'level': level.value,
+          if (isDaily) 'day': dailyDay,
           'board': board,
           'taps': taps.value,
           'hammers': hammers.value,
@@ -1206,6 +1244,17 @@ class TapAwayGame extends Engine3D {
     stars.value = taps.value <= par
         ? 3
         : (taps.value <= (par * 1.6).ceil() ? 2 : 1);
+    if (isDaily) {
+      // Уровень дня: только серия (и лучшие звёзды дня). Прогресс дорожки и
+      // её звёзды не трогаем — день не должен открывать главы.
+      unawaited(
+        Daily.complete(dailyDay!, stars.value)
+            .then((s) => dailyStreak.value = s.streak),
+      );
+      Sfx.win();
+      unawaited(_clearSave());
+      return;
+    }
     // Ворота считаем ПОСЛЕ записи звезды: свежая звезда за этот уровень входит
     // в сумму и вполне может сама открыть следующую главу.
     unawaited(
@@ -1299,15 +1348,12 @@ class TapAwayGame extends Engine3D {
     _haptic(HapticFeedback.lightImpact);
   }
 
-  /// Полный сброс прогресса (из настроек): стираем сохранёнки и стартуем с 1-го.
+  /// Полный сброс прогресса (из настроек): стираем сохранёнки, звёзды и серию
+  /// дня и стартуем с 1-го уровня. Уровень дня просто начинается заново: он
+  /// открыт из меню, и выкидывать игрока на 1-й уровень посреди него незачем.
   Future<void> resetProgress() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(Progress.kLevelKey);
-      await prefs.remove(Progress.kSaveKey);
-      await prefs.remove(Progress.kStarsKey);
-    } catch (_) {}
-    loadLevel(1);
+    await Progress.reset(); // ошибки гасит сам
+    loadLevel(isDaily ? initialLevel : 1);
   }
 
   void _shake() => _shakeT = _shakeDur;

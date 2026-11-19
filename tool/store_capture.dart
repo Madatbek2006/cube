@@ -128,8 +128,16 @@ Future<void> loadAppFonts() async {
 /// строит ту же фигуру); центрирование и проверка пути — как в
 /// TapAwayGame._build/_pathClear.
 class Board {
-  Board(int level) {
-    final data = LevelGenerator.generate(level, paletteSize: kCubePalette.length);
+  Board(int level)
+      : this.fromData(
+            LevelGenerator.generate(level, paletteSize: kCubePalette.length));
+
+  /// Доска уровня дня [day] — та же фигура, что строит TapAwayGame.daily.
+  Board.daily(int day)
+      : this.fromData(
+            LevelGenerator.daily(day, paletteSize: kCubePalette.length));
+
+  Board.fromData(LevelData data) {
     var minX = 1 << 30, minY = 1 << 30, minZ = 1 << 30;
     var maxX = -(1 << 30), maxY = -(1 << 30), maxZ = -(1 << 30);
     for (final c in data.cubes) {
@@ -299,11 +307,14 @@ void markEngineDirty() {
 /// Открыть GameScreen уровня [level] в приложении [app] и дождаться движка.
 /// Прогресс — чистое mock-хранилище, как при первом запуске.
 Future<TapAwayGame> openGame(
-    WidgetTester tester, int level, Widget Function(Widget screen) app) async {
+    WidgetTester tester, int level, Widget Function(Widget screen) app,
+    {int? dailyDay}) async {
   // ignore: invalid_use_of_visible_for_testing_member
   SharedPreferences.setMockInitialValues({});
   await SkyEnvironment.warmUpFor(level);
-  await tester.pumpWidget(app(GameScreen(key: ValueKey(level), initialLevel: level)));
+  await tester.pumpWidget(app(dailyDay == null
+      ? GameScreen(key: ValueKey(level), initialLevel: level)
+      : GameScreen.daily(key: ValueKey('daily$dailyDay'), day: dailyDay)));
   final game =
       tester.widget<Engine3DView>(find.byType(Engine3DView)).engine as TapAwayGame;
   await game.ready.timeout(const Duration(seconds: 60));

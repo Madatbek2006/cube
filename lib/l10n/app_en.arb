@@ -1,30 +1,31 @@
 {
   "@@locale": "en",
-
   "splashSettings": "Settings",
   "splashSky": "Sky",
   "splashSounds": "Sounds",
   "splashAlmostReady": "Almost ready",
-
   "play": "PLAY",
   "levelLabel": "Level {level}",
   "levelBadge": "LEVEL {level}",
-
   "hammerHint": "Pick a cube to smash",
   "tutorial": "Tap cubes — they fly off along their arrows.\nDrag to spin the shape",
-
   "levelComplete": "Level {level} complete!",
   "tapsCount": "Taps: {taps}",
   "nextLevel": "NEXT",
   "toGate": "TO THE GATE",
-
   "settingsTitle": "Settings",
   "sound": "Sound",
   "haptics": "Vibration",
   "language": "Language",
   "resetProgress": "RESET PROGRESS",
   "resetTitle": "Reset progress?",
-  "resetMessage": "You'll go back to level 1, and your stars and current game will be erased.",
+  "resetMessage": "You'll go back to level 1, and your stars, daily streak and current game will be erased.",
   "cancel": "CANCEL",
-  "reset": "RESET"
+  "reset": "RESET",
+  "dailyBadge": "DAILY PUZZLE",
+  "dailyDate": "{date}",
+  "dailyDone": "Solved · new one tomorrow",
+  "dailyComplete": "Daily puzzle solved!",
+  "dailyStreak": "{count, plural, one{{count} day in a row} other{{count} days in a row}}",
+  "done": "DONE"
 }

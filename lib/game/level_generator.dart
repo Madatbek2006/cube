@@ -121,6 +121,94 @@ class LevelGenerator {
   static String familyOf(int level) =>
       level <= 3 ? 'box' : _planFamily(level).id;
 
+  // ── Уровень дня ────────────────────────────────────────────────────────────
+
+  /// Головоломка дня номер [day] (сутки с 1970-01-01 по местному календарю,
+  /// см. lib/game/daily.dart). Чистая функция дня: у всех игроков в этот день
+  /// одна и та же фигура, а номерные уровни её не задевают — свой план, свой
+  /// Random. В [LevelData.level] — 0: это не номерной уровень.
+  ///
+  /// План отличается от номерного: формы — из ВСЕГО каталога (поздние главы
+  /// тоже, уровень дня — витрина), а размер не растёт с прогрессом, а ходит по
+  /// неделе: понедельник — короткая разминка, к воскресенью — крупная фигура.
+  /// Так ежедневная партия — пара минут, а не 300 кубиков «полки» поздних глав.
+  static LevelData daily(int day, {required int paletteSize}) {
+    final rng = math.Random(0xDA1 + day * 7919);
+    final cells = _dailyShape(day);
+    final dirs = _assignSolvable(cells, rng);
+    final cubes = [
+      for (final cell in cells)
+        LevelCube(cell, dirs[cell]!, rng.nextInt(paletteSize)),
+    ];
+    return LevelData(0, cubes);
+  }
+
+  /// Имя семейства формы дня — для тестов и инструментов.
+  static String dailyFamilyOf(int day) => _dailyFamily(day).id;
+
+  /// Целевое число кубиков дня по дню недели (0 — понедельник … 6 —
+  /// воскресенье): 96 … 180, уровни 6-20 номерной дорожки по массе.
+  static int dailyBudget(int day) => _dailyMinCells + 14 * _weekday(day);
+
+  static const int _dailyMinCells = 96;
+  static const double _dailyRadius = 6.4;
+
+  /// Формы дня: те, что помещаются в САМЫЙ короткий день даже минимального
+  /// размера. «Воздушные» тяжеловесы (труба, тор, ёж, купол) мельче 150-270
+  /// кубиков не бывают — [_fit] откатился бы на их минимум и раздул разминку.
+  /// На номерной дорожке они появляются с 3-й главы, где бюджет и так больше.
+  static final List<_Family> _dailyPool = [
+    for (final f in _families)
+      if (_fitsDaily(f.build(1.0))) f,
+  ];
+
+  static bool _fitsDaily(List<GridPos> cells) =>
+      cells.length <= _dailyMinCells && _radius(cells) <= _dailyRadius;
+
+  /// День недели дня [day]: 0 — понедельник. 1970-01-01 был четвергом.
+  static int _weekday(int day) => (day + 3) % 7;
+
+  /// Форма дня — из «мешка» [_dailyPool], перемешанного на цикл длиной в
+  /// пул: за цикл каждая форма выпадает ровно раз, и два дня подряд одной
+  /// формы не бывает (на стыке циклов первые две меняются местами).
+  static _Family _dailyFamily(int day) {
+    final n = _dailyPool.length;
+    List<_Family> shuffled(int cycle) =>
+        _dailyPool.toList()..shuffle(math.Random(0xDA7 + cycle * 104729));
+    final cycle = day ~/ n;
+    final bag = shuffled(cycle);
+    if (identical(bag.first, shuffled(cycle - 1).last)) {
+      final first = bag[0];
+      bag[0] = bag[1];
+      bag[1] = first;
+    }
+    return bag[day % n];
+  }
+
+  static List<GridPos> _dailyShape(int day) {
+    final family = _dailyFamily(day);
+    final budget = dailyBudget(day);
+    List<GridPos> plan({required bool hollow, required int stretch}) =>
+        _planned(
+          family,
+          hollow: hollow,
+          stretch: stretch,
+          maxCells: budget,
+          maxRadius: _dailyRadius,
+          orient: _hash(day, 0xD22),
+        );
+
+    final hollow = !family.airy && _hash(day, 0xD11) % 100 < 30;
+    final stretch = family.stretchy ? _hash(day, 0xD33) % 6 : 9;
+    // Модификаторы растят минимальный размер формы (растяжение — вдвое): если
+    // с ними фигура не влезает в бюджет дня, снимаем их по одному. Голая форма
+    // влезает всегда — пул [_dailyPool] собран по этому условию.
+    var cells = plan(hollow: hollow, stretch: stretch);
+    if (cells.length > budget) cells = plan(hollow: hollow, stretch: 9);
+    if (cells.length > budget) cells = plan(hollow: false, stretch: 9);
+    return cells;
+  }
+
   // ── План уровня ────────────────────────────────────────────────────────────
 
   /// Смешивающий хеш: из пары целых делает «шум» без Random. Нужен, чтобы
@@ -337,15 +425,35 @@ class LevelGenerator {
     final p = (level - 1) % kLevelsPerChapter;
     final family = _planFamily(level);
 
-    // Выдалбливание нутра: только плотным формам и только с 3-й главы. Силуэт
-    // остаётся прежним, а кубиков внутри нет — знакомая фигура читается заново.
-    final hollow = !family.airy && ch >= 2 && _hash(level, 0x11) % 100 < 34;
-    // Растяжение по оси: половина уровней. Для СИММЕТРИЧНЫХ форм (шар,
-    // октаэдр, полый куб, крестовина) это единственный способ отличаться —
-    // поворот на них не виден вовсе, и без растяжения два уровня с одним
-    // бюджетом давали бы кубик-в-кубик одинаковую фигуру.
-    final stretch = family.stretchy ? _hash(level, 0x33) % 6 : 9;
+    return _planned(
+      family,
+      // Выдалбливание нутра: только плотным формам и только с 3-й главы.
+      // Силуэт остаётся прежним, а кубиков внутри нет — знакомая фигура
+      // читается заново.
+      hollow: !family.airy && ch >= 2 && _hash(level, 0x11) % 100 < 34,
+      // Растяжение по оси: половина уровней. Для СИММЕТРИЧНЫХ форм (шар,
+      // октаэдр, полый куб, крестовина) это единственный способ отличаться —
+      // поворот на них не виден вовсе, и без растяжения два уровня с одним
+      // бюджетом давали бы кубик-в-кубик одинаковую фигуру.
+      stretch: family.stretchy ? _hash(level, 0x33) % 6 : 9,
+      maxCells: (_budgetCubes(level) * _wave[p]).round().clamp(12, 400),
+      maxRadius: _budgetRadius(level),
+      orient: _hash(level, 0x22),
+    );
+  }
 
+  /// Собрать форму по плану: семейство [family], модификаторы ([hollow] —
+  /// выдолбить нутро, [stretch] < 3 — растянуть по этой оси), бюджет
+  /// ([maxCells], [maxRadius]) и ориентация из «шума» [orient]. Общая часть
+  /// номерных уровней и уровня дня — планы у них разные, сборка одна.
+  static List<GridPos> _planned(
+    _Family family, {
+    required bool hollow,
+    required int stretch,
+    required int maxCells,
+    required double maxRadius,
+    required int orient,
+  }) {
     List<GridPos> build(double s) {
       var cells = family.build(s);
       if (stretch < 3) cells = _stretch(cells, stretch, 2);
@@ -353,8 +461,7 @@ class LevelGenerator {
       return cells;
     }
 
-    final budget = (_budgetCubes(level) * _wave[p]).round().clamp(12, 400);
-    final cells = _fit(build, budget, _budgetRadius(level));
+    final cells = _fit(build, maxCells, maxRadius);
 
     // Ориентация — бесплатный множитель разнообразия: та же форма, положенная
     // на бок или поставленная торцом, читается как новая. Кроме первых трёх
@@ -363,8 +470,10 @@ class LevelGenerator {
     // бюджетом давали фигуру кубик-в-кубик (замерено: 6-й и 9-й совпадали).
     // У форм с собственным «верхом» берём только повороты вокруг вертикали:
     // это ориентации 0..3 и 20..23 (перестановки осей, оставляющие Y на месте).
-    final o = _hash(level, 0x22);
-    return _orient(cells, family.upright ? (o % 2) * 20 + o % 4 : o % 24);
+    return _orient(
+      cells,
+      family.upright ? (orient % 2) * 20 + orient % 4 : orient % 24,
+    );
   }
 
   /// Подобрать размерный параметр формы под бюджет: двоичный поиск наибольшего

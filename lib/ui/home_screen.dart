@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../game/daily.dart';
 import '../game/progress.dart';
 import '../l10n/l10n.dart';
-import 'game_screen.dart' show showGameSettings;
+import 'game_screen.dart' show GameScreen, showGameSettings;
 import 'level_map_screen.dart';
 import 'style.dart';
 
@@ -11,8 +12,9 @@ import 'style.dart';
 /// ============================================================================
 ///
 /// Точка входа приложения. Большая кнопка «ИГРАТЬ» ведёт на карту уровней
-/// (дорожку), сверху — сумма звёзд и настройки. Прогресс перечитывается при
-/// каждом возврате сюда — после игры уровень/звёзды могли измениться.
+/// (дорожку), под ней — «УРОВЕНЬ ДНЯ» (сразу в игру, минуя карту), сверху —
+/// сумма звёзд и настройки. Прогресс перечитывается при каждом возврате сюда —
+/// после игры уровень/звёзды/серия могли измениться.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -23,6 +25,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _level = 1;
   int _totalStars = 0;
+
+  /// Уровень дня на сегодня; null — ещё не прочитан (кнопку не показываем).
+  DailyStatus? _daily;
   bool _navigating = false; // защита от двойного push при быстрых тапах
 
   @override
@@ -34,11 +39,29 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _load() async {
     final level = await Progress.currentLevel();
     final stars = await Progress.starsByLevel();
+    final daily = await Daily.status();
     if (!mounted) return;
     setState(() {
       _level = level;
       _totalStars = stars.values.fold(0, (a, b) => a + b);
+      _daily = daily;
     });
+  }
+
+  /// Уровень дня — после обучения (см. [Daily.kUnlockLevel]).
+  bool get _dailyOpen => _daily != null && _level >= Daily.kUnlockLevel;
+
+  Future<void> _openDaily() async {
+    if (_navigating) return;
+    _navigating = true;
+    // День берём в момент нажатия, а не из [_daily]: экран мог простоять
+    // открытым за полночь — играть надо уже сегодняшнюю фигуру.
+    final day = Daily.today();
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => GameScreen.daily(day: day)),
+    );
+    _navigating = false;
+    _load(); // серия могла вырасти
   }
 
   Future<void> _play() async {
@@ -122,6 +145,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                 const _Title(),
                                 const SizedBox(height: 20),
                                 _PlayButton(level: _level, onTap: _play),
+                                if (_dailyOpen) ...[
+                                  const SizedBox(height: 14),
+                                  _DailyButton(status: _daily!, onTap: _openDaily),
+                                ],
                               ],
                             ),
                           ],
@@ -129,10 +156,16 @@ class _HomeScreenState extends State<HomeScreen> {
                       : Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const _Hero(size: 300),
+                            // С кнопкой дня столбик выше — на низких экранах
+                            // герой уступает ей место, а не налезает на шапку.
+                            _Hero(size: _dailyOpen ? 260 : 300),
                             const _Title(),
-                            const SizedBox(height: 36),
+                            SizedBox(height: _dailyOpen ? 28 : 36),
                             _PlayButton(level: _level, onTap: _play),
+                            if (_dailyOpen) ...[
+                              const SizedBox(height: 18),
+                              _DailyButton(status: _daily!, onTap: _openDaily),
+                            ],
                           ],
                         ),
                 ),
@@ -218,6 +251,59 @@ class _PlayButton extends StatelessWidget {
               color: Colors.white.withValues(alpha: 0.85),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// «УРОВЕНЬ ДНЯ»: оранжевая «кнопка-кубик» с датой, пока сегодняшний не пройден;
+/// белая с отметкой — когда пройден (переиграть можно, серию это не растит).
+/// Справа — огонёк серии, если она есть.
+class _DailyButton extends StatelessWidget {
+  const _DailyButton({required this.status, required this.onTap});
+
+  final DailyStatus status;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final done = status.done;
+    final ink = done ? kInk : Colors.white;
+    return GameButton(
+      onTap: onTap,
+      palette: done ? ButtonPalette.white : ButtonPalette.orange,
+      radius: 22,
+      padding: const EdgeInsets.fromLTRB(18, 9, 14, 9),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            done ? Icons.event_available_rounded : Icons.calendar_today_rounded,
+            size: 26,
+          ),
+          const SizedBox(width: 10),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.dailyBadge, style: const TextStyle(fontSize: 17)),
+              Text(
+                done ? l10n.dailyDone : l10n.dailyDate(Daily.dateOf(status.today)),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.3,
+                  color: ink.withValues(alpha: 0.8),
+                ),
+              ),
+            ],
+          ),
+          if (status.streak > 0) ...[
+            const SizedBox(width: 12),
+            StreakChip(text: '${status.streak}'),
+          ],
         ],
       ),
     );

@@ -10,6 +10,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:cube/game/daily.dart';
 import 'package:cube/game/progress.dart';
 import 'package:cube/game/settings.dart';
 import 'package:cube/game/sfx.dart';
@@ -111,6 +112,25 @@ void main() {
       await shot('6_win');
       expect(game.hammerArmed.value, isTrue);
 
+      // Уровень дня: HUD и карточка победы с серией (вчера пройден → 2 подряд).
+      // Свой SharedPreferences: openGame обнуляет их, а серии нужен «вчера».
+      final day = Daily.today();
+      final daily = await openGame(tester, 1, app, dailyDay: day);
+      // ignore: invalid_use_of_visible_for_testing_member
+      SharedPreferences.setMockInitialValues({Daily.kLastKey: day - 1, Daily.kStreakKey: 1});
+      await _gameFrames(tester, 6);
+      await shot('10_daily_hud');
+      final dailyBoard = Board.daily(day);
+      for (var i = 0; i < 1200 && !daily.won.value; i++) {
+        daily.input.addLook(-0.8, 0);
+        if (i % 6 == 0) dailyBoard.knockOut(daily, kPhone.tapZone, keepInView: false);
+        daily.update(1 / 30);
+      }
+      expect(daily.won.value, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 50)); // серия — из prefs
+      await _gameFrames(tester, 40);
+      await shot('11_daily_win');
+
       // HUD на других экранах: маленький телефон и ландшафт. Переполнение
       // раскладки в тесте — ошибка, так что это и проверка, а не только кадр.
       for (final (name, size) in const [
@@ -121,6 +141,24 @@ void main() {
         tester.view.physicalSize = size;
         await openGame(tester, 19, app);
         await _gameFrames(tester, 4);
+        await shot(name);
+      }
+
+      // Главный экран с кнопкой дня (пройден, серия 5) на тесных экранах:
+      // столбик стал выше — не налезает ли на шапку и не вылезает ли вниз.
+      for (final (name, size) in const [
+        ('12_home_small_phone', Size(360, 640)),
+        ('13_home_small_landscape', Size(640, 360)),
+      ]) {
+        tester.view.physicalSize = size;
+        // ignore: invalid_use_of_visible_for_testing_member
+        SharedPreferences.setMockInitialValues({
+          Progress.kLevelKey: 12,
+          Daily.kLastKey: Daily.today(),
+          Daily.kStreakKey: 5,
+        });
+        await tester.pumpWidget(app(HomeScreen(key: ValueKey(name))));
+        await _settle(tester);
         await shot(name);
       }
 

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'daily.dart';
+
 /// ============================================================================
 /// ПРОГРЕСС ИГРОКА — чтение для экранов-меню (главный, карта уровней)
 /// ============================================================================
@@ -48,14 +50,18 @@ class Progress {
     }
   }
 
-  /// Полный сброс прогресса — для настроек, открытых с главного экрана (там нет
-  /// живого TapAwayGame, который сбросил бы себя сам).
+  /// Полный сброс прогресса: уровни, звёзды, сохранённая партия и уровень дня
+  /// с серией. Зовут и главный экран, и живая игра (TapAwayGame.resetProgress,
+  /// после чего она перезапускается сама) — ключи сбрасываются в одном месте.
   static Future<void> reset() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(kLevelKey);
       await prefs.remove(kSaveKey);
       await prefs.remove(kStarsKey);
+      for (final k in Daily.keys) {
+        await prefs.remove(k);
+      }
     } catch (_) {}
   }
 }

@@ -19,16 +19,27 @@ import 'style.dart';
 /// экран победы) — обычные Flutter-виджеты в Stack. Связь одностороняя:
 /// игра публикует состояние через ValueNotifier'ы, интерфейс подписывается.
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, required this.initialLevel});
+  const GameScreen({super.key, required this.initialLevel}) : dailyDay = null;
+
+  /// Уровень дня [day] (см. lib/game/daily.dart) — открывается с главного
+  /// экрана, минуя карту.
+  const GameScreen.daily({super.key, required int day})
+    : initialLevel = 0,
+      dailyDay = day;
 
   final int initialLevel;
+
+  /// День головоломки; null — номерной уровень [initialLevel].
+  final int? dailyDay;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
 
 class _GameScreenState extends State<GameScreen> {
-  late final TapAwayGame game = TapAwayGame(initialLevel: widget.initialLevel);
+  late final TapAwayGame game = widget.dailyDay == null
+      ? TapAwayGame(initialLevel: widget.initialLevel)
+      : TapAwayGame.daily(widget.dailyDay!);
 
   @override
   Widget build(BuildContext context) {
@@ -231,7 +242,9 @@ class _LevelPill extends StatelessWidget {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            context.l10n.levelBadge(level),
+            game.isDaily
+                ? context.l10n.dailyBadge
+                : context.l10n.levelBadge(level),
             maxLines: 1,
             softWrap: false,
             style: const TextStyle(
@@ -629,7 +642,9 @@ class _WinContentState extends State<_WinContent>
                         ValueListenableBuilder<int>(
                           valueListenable: widget.game.level,
                           builder: (context, level, _) => Text(
-                            context.l10n.levelComplete(level),
+                            widget.game.isDaily
+                                ? context.l10n.dailyComplete
+                                : context.l10n.levelComplete(level),
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontSize: 24,
@@ -646,60 +661,96 @@ class _WinContentState extends State<_WinContent>
                             text: context.l10n.tapsCount(taps),
                           ),
                         ),
+                        // Уровень дня: серия. Считается асинхронно (prefs) —
+                        // плашка появляется, как только число готово.
+                        if (widget.game.isDaily)
+                          ValueListenableBuilder<int>(
+                            valueListenable: widget.game.dailyStreak,
+                            builder: (context, streak, _) => streak <= 0
+                                ? const SizedBox.shrink()
+                                : Padding(
+                                    padding: const EdgeInsets.only(top: 8),
+                                    child: _PopIn(
+                                      child: StreakChip(
+                                        text: context.l10n.dailyStreak(streak),
+                                      ),
+                                    ),
+                                  ),
+                          ),
                         const SizedBox(height: 22),
                         // FittedBox: на узких экранах ряд из двух кнопок шире
                         // карточки — мягко ужимаем.
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              // На карту уровней: скрим оверлея перекрывает HUD
-                              // (и кнопку «назад» в нём) — выход прямо с карточки.
-                              RoundButton(
-                                icon: Icons.map_rounded,
-                                onTap: () => Navigator.maybePop(context),
-                              ),
-                              const SizedBox(width: 12),
-                              // Следующий уровень открывает новую главу, а звёзд
-                              // на её «ворота» не хватает: игра всё равно
-                              // откажется его грузить (TapAwayGame.nextLevel
-                              // перепроверяет порог в момент нажатия), поэтому
-                              // кнопка честно ведёт на карту — там видно и главу,
-                              // и сколько звёзд собрать.
-                              ValueListenableBuilder<bool>(
-                                valueListenable: widget.game.nextGated,
-                                builder: (ctx, gated, _) => GameButton(
-                                  onTap: gated
-                                      ? () => Navigator.maybePop(ctx)
-                                      : widget.game.nextLevel,
-                                  palette: gated
-                                      ? ButtonPalette.orange
-                                      : ButtonPalette.green,
-                                  padding: const EdgeInsets.fromLTRB(26, 12, 18, 12),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        gated
-                                            ? ctx.l10n.toGate
-                                            : ctx.l10n.nextLevel,
-                                        style: const TextStyle(fontSize: 19),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Icon(
-                                        gated
-                                            ? Icons.lock_rounded
-                                            : Icons.play_arrow_rounded,
-                                        size: 28,
-                                      ),
-                                    ],
+                        if (widget.game.isDaily)
+                          // У уровня дня «дальше» нет — назад в меню, завтра
+                          // будет новый.
+                          GameButton(
+                            onTap: () => Navigator.maybePop(context),
+                            palette: ButtonPalette.green,
+                            padding: const EdgeInsets.fromLTRB(28, 12, 22, 12),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  context.l10n.done,
+                                  style: const TextStyle(fontSize: 19),
+                                ),
+                                const SizedBox(width: 6),
+                                const Icon(Icons.check_rounded, size: 28),
+                              ],
+                            ),
+                          )
+                        else
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                // На карту уровней: скрим оверлея перекрывает HUD
+                                // (и кнопку «назад» в нём) — выход прямо с карточки.
+                                RoundButton(
+                                  icon: Icons.map_rounded,
+                                  onTap: () => Navigator.maybePop(context),
+                                ),
+                                const SizedBox(width: 12),
+                                // Следующий уровень открывает новую главу, а звёзд
+                                // на её «ворота» не хватает: игра всё равно
+                                // откажется его грузить (TapAwayGame.nextLevel
+                                // перепроверяет порог в момент нажатия), поэтому
+                                // кнопка честно ведёт на карту — там видно и главу,
+                                // и сколько звёзд собрать.
+                                ValueListenableBuilder<bool>(
+                                  valueListenable: widget.game.nextGated,
+                                  builder: (ctx, gated, _) => GameButton(
+                                    onTap: gated
+                                        ? () => Navigator.maybePop(ctx)
+                                        : widget.game.nextLevel,
+                                    palette: gated
+                                        ? ButtonPalette.orange
+                                        : ButtonPalette.green,
+                                    padding: const EdgeInsets.fromLTRB(26, 12, 18, 12),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          gated
+                                              ? ctx.l10n.toGate
+                                              : ctx.l10n.nextLevel,
+                                          style: const TextStyle(fontSize: 19),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Icon(
+                                          gated
+                                              ? Icons.lock_rounded
+                                              : Icons.play_arrow_rounded,
+                                          size: 28,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ),

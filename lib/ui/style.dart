@@ -446,3 +446,49 @@ class StarsRow extends StatelessWidget {
     );
   }
 }
+
+/// Огонёк серии дней (уровень дня) — тёплый оранжевый, как «горящая» серия.
+const Color kStreakFlame = Color(0xFFFF7A1A);
+
+/// Плашка серии дней подряд: огонёк + [text] («3 дня подряд» на карточке
+/// победы, просто число на кнопке главного экрана). Та же форма, что у плашки
+/// «Тапов: N», но в тёплых тонах — серия читается наградой, а не статистикой.
+class StreakChip extends StatelessWidget {
+  const StreakChip({super.key, required this.text});
+
+  final String text;
+
+  static const Color _ink = Color(0xFFC2560C);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(9, 4, 12, 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFEBD9),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.local_fire_department_rounded,
+            size: 18,
+            color: kStreakFlame,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            text,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: _ink,
+              letterSpacing: 0,
+              shadows: [],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

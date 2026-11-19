@@ -76,11 +76,36 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get resetMessage =>
-      'O‘yin 1-darajadan qayta boshlanadi, yulduzlar va joriy o‘yin o‘chib ketadi.';
+      'O‘yin 1-darajadan qayta boshlanadi, yulduzlar, kunlik seriya va joriy o‘yin o‘chib ketadi.';
 
   @override
   String get cancel => 'BEKOR QILISH';
 
   @override
   String get reset => 'O‘CHIRISH';
+
+  @override
+  String get dailyBadge => 'KUNLIK DARAJA';
+
+  @override
+  String dailyDate(DateTime date) {
+    final intl.DateFormat dateDateFormat = intl.DateFormat.MMMMd(localeName);
+    final String dateString = dateDateFormat.format(date);
+
+    return '$dateString';
+  }
+
+  @override
+  String get dailyDone => 'O‘tildi · yangisi ertaga';
+
+  @override
+  String get dailyComplete => 'Kunlik daraja o‘tildi!';
+
+  @override
+  String dailyStreak(int count) {
+    return '$count kun ketma-ket';
+  }
+
+  @override
+  String get done => 'TAYYOR';
 }

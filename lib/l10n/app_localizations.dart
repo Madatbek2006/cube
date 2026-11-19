@@ -217,7 +217,7 @@ abstract class AppLocalizations {
   /// Текст подтверждения сброса.
   ///
   /// In ru, this message translates to:
-  /// **'Уровень вернётся к 1-му, звёзды и текущая партия сотрутся.'**
+  /// **'Уровень вернётся к 1-му, звёзды, серия дней и текущая партия сотрутся.'**
   String get resetMessage;
 
   /// Кнопка отмены в подтверждении (капслоком).
@@ -231,6 +231,42 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'СБРОСИТЬ'**
   String get reset;
+
+  /// Кнопка на главном экране и пилюля в игре (капслоком).
+  ///
+  /// In ru, this message translates to:
+  /// **'УРОВЕНЬ ДНЯ'**
+  String get dailyBadge;
+
+  /// Дата головоломки дня под кнопкой: «19 ноября».
+  ///
+  /// In ru, this message translates to:
+  /// **'{date}'**
+  String dailyDate(DateTime date);
+
+  /// Под кнопкой уровня дня, когда сегодняшний уже пройден.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пройден · новый завтра'**
+  String get dailyDone;
+
+  /// Заголовок карточки победы в уровне дня.
+  ///
+  /// In ru, this message translates to:
+  /// **'Уровень дня пройден!'**
+  String get dailyComplete;
+
+  /// Серия: сколько дней подряд пройден уровень дня.
+  ///
+  /// In ru, this message translates to:
+  /// **'{count, plural, one{{count} день подряд} few{{count} дня подряд} many{{count} дней подряд} other{{count} дня подряд}}'**
+  String dailyStreak(int count);
+
+  /// Кнопка на карточке победы уровня дня — назад в меню (капслоком).
+  ///
+  /// In ru, this message translates to:
+  /// **'ГОТОВО'**
+  String get done;
 }
 
 class _AppLocalizationsDelegate

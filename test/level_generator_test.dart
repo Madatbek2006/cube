@@ -125,4 +125,41 @@ void main() {
       expect(n, greaterThanOrEqualTo(8), reason: 'уровень $level пуст: $n');
     }
   });
+
+  // ── Уровень дня ───────────────────────────────────────────────────────────
+
+  // Два года вперёд от даты внедрения (2026-11-19 — день 20776).
+  const firstDay = 20776, days = 730;
+
+  test('уровень дня: решаем, в бюджете недели и детерминирован', () {
+    for (var day = firstDay; day < firstDay + days; day++) {
+      final data = LevelGenerator.daily(day, paletteSize: 8);
+      final n = data.cubes.length;
+      final budget = LevelGenerator.dailyBudget(day);
+      expect(data.level, 0);
+      expect(n, lessThanOrEqualTo(budget), reason: 'день $day раздут: $n');
+      // Снизу — чтобы ни одна форма не выродилась в горстку кубиков.
+      expect(n, greaterThanOrEqualTo(40), reason: 'день $day мал: $n');
+      expect(_solvable(data), isTrue, reason: 'день $day не решается');
+    }
+    final a = LevelGenerator.daily(firstDay, paletteSize: 8);
+    final b = LevelGenerator.daily(firstDay, paletteSize: 8);
+    expect(signature(a), signature(b));
+    expect([for (final c in a.cubes) c.dir], [for (final c in b.cubes) c.dir]);
+  });
+
+  test('уровень дня: форма не повторяется два дня подряд', () {
+    var prev = LevelGenerator.dailyFamilyOf(firstDay - 1);
+    for (var day = firstDay; day < firstDay + days; day++) {
+      final f = LevelGenerator.dailyFamilyOf(day);
+      expect(f, isNot(prev), reason: 'дни ${day - 1} и $day одной формы');
+      prev = f;
+    }
+  });
+
+  test('уровень дня: понедельник короче воскресенья', () {
+    // 2026-11-16 — понедельник (день 20773), 2026-11-22 — воскресенье.
+    expect(LevelGenerator.dailyBudget(20773), 96);
+    expect(LevelGenerator.dailyBudget(20779), 180);
+  });
 }
