@@ -43,3 +43,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Ключ Google Play Developer API (tool/publish_release.py) — не коммитить
+*service-account*.json

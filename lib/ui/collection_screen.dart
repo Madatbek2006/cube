@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../game/cube_visuals.dart' show kCubePalette, paintCubeFace;
+import '../game/daily.dart';
+import '../game/new_year.dart';
 import '../game/progress.dart';
 import '../game/skins.dart';
 import '../l10n/l10n.dart';
@@ -27,6 +29,12 @@ class CollectionScreen extends StatefulWidget {
 class _CollectionScreenState extends State<CollectionScreen> {
   int? _stars;
 
+  /// Пройдено новогодних уровней дня (скин события, см. [SkinItem.festive]).
+  int _festive = 0;
+
+  /// Идёт ли новогоднее событие: закрытый скин события виден только в его дни.
+  final bool _event = NewYear.isEventDay(Daily.today());
+
   @override
   void initState() {
     super.initState();
@@ -36,9 +44,15 @@ class _CollectionScreenState extends State<CollectionScreen> {
   Future<void> _load() async {
     final byLevel = await Progress.starsByLevel();
     final stars = byLevel.values.fold(0, (a, b) => a + b);
+    final festive = await Skins.festiveSolved();
     // Заглянул — значит, новинки увидены: точка на кнопке главного гаснет.
-    await Skins.markSeen(unlockedSkinCount(stars));
-    if (mounted) setState(() => _stars = stars);
+    await Skins.markSeen(unlockedSkinCount(stars, festiveSolved: festive));
+    if (mounted) {
+      setState(() {
+        _stars = stars;
+        _festive = festive;
+      });
+    }
   }
 
   @override
@@ -55,7 +69,9 @@ class _CollectionScreenState extends State<CollectionScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
                 child: Text(
-                  l10n.collectionHint,
+                  _event
+                      ? '${l10n.collectionHint} ${l10n.collectionFestiveHint}'
+                      : l10n.collectionHint,
                   style: TextStyle(
                     fontSize: 14,
                     height: 1.3,
@@ -69,9 +85,14 @@ class _CollectionScreenState extends State<CollectionScreen> {
                 _SkinGrid(
                   items: [
                     for (final s in kSkins)
-                      if (s.category == category) s,
+                      if (s.category == category &&
+                          (!s.isFestive ||
+                              _event ||
+                              s.isUnlocked(stars, festiveSolved: _festive)))
+                        s,
                   ],
                   stars: stars,
+                  festive: _festive,
                   onSelect: (item) async {
                     await Skins.select(item);
                     if (mounted) setState(() {});
@@ -95,6 +116,7 @@ String _skinName(AppLocalizations l, SkinItem s) => switch (s.category) {
     CubeStyle.pastel => l.skinCubePastel,
     CubeStyle.neon => l.skinCubeNeon,
     CubeStyle.jelly => l.skinCubeJelly,
+    CubeStyle.frost => l.skinCubeFrost,
   },
   SkinCategory.arrow => switch (ArrowStyle.values[s.index]) {
     ArrowStyle.classic => l.skinArrowClassic,
@@ -141,11 +163,13 @@ class _SkinGrid extends StatelessWidget {
   const _SkinGrid({
     required this.items,
     required this.stars,
+    required this.festive,
     required this.onSelect,
   });
 
   final List<SkinItem> items;
   final int stars;
+  final int festive;
   final ValueChanged<SkinItem> onSelect;
 
   @override
@@ -164,7 +188,8 @@ class _SkinGrid extends StatelessWidget {
                 width: w,
                 child: _SkinCard(
                   item: item,
-                  unlocked: item.isUnlocked(stars),
+                  festive: festive,
+                  unlocked: item.isUnlocked(stars, festiveSolved: festive),
                   selected: Skins.isSelected(item),
                   onTap: () => onSelect(item),
                 ),
@@ -179,12 +204,16 @@ class _SkinGrid extends StatelessWidget {
 class _SkinCard extends StatelessWidget {
   const _SkinCard({
     required this.item,
+    required this.festive,
     required this.unlocked,
     required this.selected,
     required this.onTap,
   });
 
   final SkinItem item;
+
+  /// Пройдено новогодних дней — прогресс скина события.
+  final int festive;
   final bool unlocked;
   final bool selected;
   final VoidCallback onTap;
@@ -273,10 +302,12 @@ class _SkinCard extends StatelessWidget {
                     : Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.star_rounded, size: 16, color: kStarGold),
+                          item.isFestive
+                              ? const Icon(Icons.ac_unit_rounded, size: 15, color: kSnowBlue)
+                              : const Icon(Icons.star_rounded, size: 16, color: kStarGold),
                           const SizedBox(width: 2),
                           Text(
-                            '${item.stars}',
+                            item.isFestive ? '$festive / ${item.festive}' : '${item.stars}',
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,

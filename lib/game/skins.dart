@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'new_year.dart';
+
 /// ============================================================================
 /// КОЛЛЕКЦИЯ — скины кубиков, стрелок и осколков за накопленные звёзды
 /// ============================================================================
@@ -12,9 +14,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///
 /// Пороги разложены между воротами глав (18 / 45 / 85 / 130 / 180★): каждые
 /// пару глав что-то открывается, последнее — за пределами шестой главы.
+///
+/// Особый скин — «Иней» новогоднего события (lib/game/new_year.dart): его
+/// открывают не звёзды, а пройденные новогодние уровни дня ([SkinItem.festive]).
+/// В коллекции он виден во время события и после того, как открыт.
 
 /// Вид грани кубика.
-enum CubeStyle { classic, pastel, neon, jelly }
+enum CubeStyle { classic, pastel, neon, jelly, frost }
 
 /// Рисунок стрелки на боковых гранях (торцы — «точка» и «крест» — не меняются:
 /// они несут смысл «куда вылетит»).
@@ -27,7 +33,7 @@ enum SkinCategory { cube, arrow, shards }
 
 /// Скин коллекции: категория, вариант (индекс в enum категории) и порог звёзд.
 class SkinItem {
-  const SkinItem(this.category, this.index, this.stars);
+  const SkinItem(this.category, this.index, this.stars, {this.festive = 0});
 
   final SkinCategory category;
   final int index;
@@ -35,7 +41,14 @@ class SkinItem {
   /// Сколько звёзд всего нужно, чтобы скин открылся (0 — открыт сразу).
   final int stars;
 
-  bool isUnlocked(int totalStars) => totalStars >= stars;
+  /// Скин события: сколько новогодних уровней дня пройти (0 — обычный скин,
+  /// открывается звёздами).
+  final int festive;
+
+  bool get isFestive => festive > 0;
+
+  bool isUnlocked(int totalStars, {int festiveSolved = 0}) =>
+      isFestive ? festiveSolved >= festive : totalStars >= stars;
 }
 
 /// Все скины по категориям, в порядке показа (внутри категории — по порогу).
@@ -44,6 +57,7 @@ const List<SkinItem> kSkins = [
   SkinItem(SkinCategory.cube, 1, 40), // pastel
   SkinItem(SkinCategory.cube, 2, 110), // neon
   SkinItem(SkinCategory.cube, 3, 230), // jelly
+  SkinItem(SkinCategory.cube, 4, 0, festive: 3), // frost — новогодний
   SkinItem(SkinCategory.arrow, 0, 0), // classic
   SkinItem(SkinCategory.arrow, 1, 10), // chevron
   SkinItem(SkinCategory.arrow, 2, 60), // triangle
@@ -54,9 +68,11 @@ const List<SkinItem> kSkins = [
   SkinItem(SkinCategory.shards, 3, 180), // confetti
 ];
 
-/// Сколько скинов открыто при [totalStars] звёздах (вместе с базовыми).
-int unlockedSkinCount(int totalStars) =>
-    kSkins.where((s) => s.isUnlocked(totalStars)).length;
+/// Сколько скинов открыто при [totalStars] звёздах и [festiveSolved]
+/// пройденных новогодних днях (вместе с базовыми).
+int unlockedSkinCount(int totalStars, {int festiveSolved = 0}) => kSkins
+    .where((s) => s.isUnlocked(totalStars, festiveSolved: festiveSolved))
+    .length;
 
 class Skins {
   Skins._();
@@ -85,6 +101,16 @@ class Skins {
       arrow.value = _pick(ArrowStyle.values, p.getInt(kArrowKey));
       shards.value = _pick(ShardStyle.values, p.getInt(kShardsKey));
     } catch (_) {}
+  }
+
+  /// Сколько новогодних уровней дня пройдено (для скина события).
+  static Future<int> festiveSolved() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      return p.getInt(NewYear.kSolvedKey) ?? 0;
+    } catch (_) {
+      return 0;
+    }
   }
 
   static T _pick<T>(List<T> values, int? i) =>

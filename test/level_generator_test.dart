@@ -1,5 +1,6 @@
 import 'package:cube/game/directions.dart';
 import 'package:cube/game/level_generator.dart';
+import 'package:cube/game/new_year.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Симуляция игрока-«жадины»: снимает ЛЮБОЙ кубик со свободным путём, пока
@@ -135,8 +136,11 @@ void main() {
     for (var day = firstDay; day < firstDay + days; day++) {
       final data = LevelGenerator.daily(day, paletteSize: 8);
       final n = data.cubes.length;
-      final budget = LevelGenerator.dailyBudget(day);
       expect(data.level, 0);
+      expect(_solvable(data), isTrue, reason: 'день $day не решается');
+      // Новогодние фигуры — своего размера (см. new_year_test.dart).
+      if (NewYear.isEventDay(day)) continue;
+      final budget = LevelGenerator.dailyBudget(day);
       expect(n, lessThanOrEqualTo(budget), reason: 'день $day раздут: $n');
       // Снизу — чтобы ни одна форма не выродилась в горстку кубиков.
       expect(n, greaterThanOrEqualTo(40), reason: 'день $day мал: $n');

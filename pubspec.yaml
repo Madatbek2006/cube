@@ -48,6 +48,9 @@ dependencies:
   shared_preferences: ^2.3.0
   # Системное окно «оцените игру» (Google Play / App Store), см. lib/game/review.dart.
   in_app_review: ^2.0.12
+  flutter_local_notifications: ^22.3.3
+  timezone: ^0.11.2
+  in_app_update: ^5.0.0
   # Рекламы в этом релизе нет: google_mobile_ads + app_tracking_transparency
   # убраны вместе с BottomBanner/Consent (вернуть — revert коммита).
 
@@ -103,6 +106,9 @@ flutter:
     - assets/icon/foreground.png
     # 360°-панорамы неба (equirect) — окружения глав (tool/gen_sky.dart).
     - assets/sky/
+    # Небо по времени суток (рассвет, день, закат, сумерки, ночь) — панорамы
+    # из snake, см. lib/game/time_sky.dart.
+    - assets/sky/time/
     # Фоновая музыка миров — процедурные петли (tool/gen_music.dart).
     - assets/music/
 

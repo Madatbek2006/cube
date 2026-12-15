@@ -585,6 +585,156 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Конфетти'**
   String get skinShardsConfetti;
+
+  /// Переключатель в настройках: вечернее напоминание об уровне дня.
+  ///
+  /// In ru, this message translates to:
+  /// **'Напоминания'**
+  String get reminders;
+
+  /// Переключатель в настройках: снег, дождь, листопад, лепестки или солнце по времени года.
+  ///
+  /// In ru, this message translates to:
+  /// **'Погода'**
+  String get weather;
+
+  /// Кнопка на карточке победы уровня дня: включить напоминания.
+  ///
+  /// In ru, this message translates to:
+  /// **'Напомнить завтра'**
+  String get remindTomorrow;
+
+  /// Название канала уведомлений в настройках Android.
+  ///
+  /// In ru, this message translates to:
+  /// **'Уровень дня'**
+  String get reminderChannel;
+
+  /// Описание канала уведомлений в настройках Android.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вечернее напоминание о новой фигуре дня'**
+  String get reminderChannelDescription;
+
+  /// Заголовок уведомления-напоминания.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новая фигура дня'**
+  String get reminderTitle;
+
+  /// Текст напоминания, когда серии нет.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сегодняшняя головоломка ждёт — пара минут, и готово.'**
+  String get reminderBody;
+
+  /// Заголовок напоминания в дни новогоднего события.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новогодняя фигура дня'**
+  String get reminderTitleFestive;
+
+  /// Текст напоминания в новогоднее событие, когда серии нет.
+  ///
+  /// In ru, this message translates to:
+  /// **'Под ёлкой — новая праздничная головоломка!'**
+  String get reminderBodyFestive;
+
+  /// Плашка уровня в игре в дни новогоднего события.
+  ///
+  /// In ru, this message translates to:
+  /// **'НОВОГОДНИЙ УРОВЕНЬ'**
+  String get dailyBadgeFestive;
+
+  /// Скин кубиков новогоднего события: ледяные грани с морозным узором.
+  ///
+  /// In ru, this message translates to:
+  /// **'Иней'**
+  String get skinCubeFrost;
+
+  /// Подсказка в коллекции в дни новогоднего события.
+  ///
+  /// In ru, this message translates to:
+  /// **'«Иней» — подарок за 3 новогодних уровня дня, до 10 января.'**
+  String get collectionFestiveHint;
+
+  /// Текст напоминания, пока жива серия уровня дня.
+  ///
+  /// In ru, this message translates to:
+  /// **'{count, plural, one{Серия: {count} день подряд — не прерви её!} few{Серия: {count} дня подряд — не прерви её!} many{Серия: {count} дней подряд — не прерви её!} other{Серия: {count} дня подряд — не прерви её!}}'**
+  String reminderStreak(int count);
+
+  /// Подпись кнопки уровня дня в новогоднее событие: «Новогодний · 25 декабря».
+  ///
+  /// In ru, this message translates to:
+  /// **'Новогодний · {date}'**
+  String dailyFestiveDate(DateTime date);
+
+  /// Окно необязательного обновления на главном экране.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вышло обновление'**
+  String get updateTitle;
+
+  /// Текст окна необязательного обновления.
+  ///
+  /// In ru, this message translates to:
+  /// **'В Google Play новая версия Cubeway. Она загрузится в фоне — играть можно сразу.'**
+  String get updateMessage;
+
+  /// Кнопка: отложить необязательное обновление на несколько дней.
+  ///
+  /// In ru, this message translates to:
+  /// **'ПОЗЖЕ'**
+  String get updateLater;
+
+  /// Кнопка: начать обновление.
+  ///
+  /// In ru, this message translates to:
+  /// **'ОБНОВИТЬ'**
+  String get updateNow;
+
+  /// Плашка на главном экране, пока Google Play качает обновление.
+  ///
+  /// In ru, this message translates to:
+  /// **'Загружаем обновление…'**
+  String get updateDownloading;
+
+  /// Подпись под «Загружаем обновление…».
+  ///
+  /// In ru, this message translates to:
+  /// **'А пока можно играть'**
+  String get updateDownloadingHint;
+
+  /// Плашка на главном экране: обновление скачано.
+  ///
+  /// In ru, this message translates to:
+  /// **'Обновление загружено'**
+  String get updateReady;
+
+  /// Подпись под «Обновление загружено».
+  ///
+  /// In ru, this message translates to:
+  /// **'Перезапустите игру, чтобы установить'**
+  String get updateReadyHint;
+
+  /// Кнопка: установить скачанное обновление (игра перезапустится).
+  ///
+  /// In ru, this message translates to:
+  /// **'ПЕРЕЗАПУСТИТЬ'**
+  String get updateRestart;
+
+  /// Экран обязательного обновления.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нужно обновить игру'**
+  String get updateRequiredTitle;
+
+  /// Текст экрана обязательного обновления.
+  ///
+  /// In ru, this message translates to:
+  /// **'Эта версия Cubeway устарела. Обновите игру в Google Play, чтобы играть дальше, — весь прогресс сохранится.'**
+  String get updateRequiredMessage;
 }
 
 class _AppLocalizationsDelegate

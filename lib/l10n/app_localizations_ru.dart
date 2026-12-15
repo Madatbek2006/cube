@@ -365,4 +365,100 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get skinShardsConfetti => 'Конфетти';
+
+  @override
+  String get reminders => 'Напоминания';
+
+  @override
+  String get weather => 'Погода';
+
+  @override
+  String get remindTomorrow => 'Напомнить завтра';
+
+  @override
+  String get reminderChannel => 'Уровень дня';
+
+  @override
+  String get reminderChannelDescription =>
+      'Вечернее напоминание о новой фигуре дня';
+
+  @override
+  String get reminderTitle => 'Новая фигура дня';
+
+  @override
+  String get reminderBody =>
+      'Сегодняшняя головоломка ждёт — пара минут, и готово.';
+
+  @override
+  String get reminderTitleFestive => 'Новогодняя фигура дня';
+
+  @override
+  String get reminderBodyFestive =>
+      'Под ёлкой — новая праздничная головоломка!';
+
+  @override
+  String get dailyBadgeFestive => 'НОВОГОДНИЙ УРОВЕНЬ';
+
+  @override
+  String get skinCubeFrost => 'Иней';
+
+  @override
+  String get collectionFestiveHint =>
+      '«Иней» — подарок за 3 новогодних уровня дня, до 10 января.';
+
+  @override
+  String reminderStreak(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Серия: $count дня подряд — не прерви её!',
+      many: 'Серия: $count дней подряд — не прерви её!',
+      few: 'Серия: $count дня подряд — не прерви её!',
+      one: 'Серия: $count день подряд — не прерви её!',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String dailyFestiveDate(DateTime date) {
+    final intl.DateFormat dateDateFormat = intl.DateFormat.MMMMd(localeName);
+    final String dateString = dateDateFormat.format(date);
+
+    return 'Новогодний · $dateString';
+  }
+
+  @override
+  String get updateTitle => 'Вышло обновление';
+
+  @override
+  String get updateMessage =>
+      'В Google Play новая версия Cubeway. Она загрузится в фоне — играть можно сразу.';
+
+  @override
+  String get updateLater => 'ПОЗЖЕ';
+
+  @override
+  String get updateNow => 'ОБНОВИТЬ';
+
+  @override
+  String get updateDownloading => 'Загружаем обновление…';
+
+  @override
+  String get updateDownloadingHint => 'А пока можно играть';
+
+  @override
+  String get updateReady => 'Обновление загружено';
+
+  @override
+  String get updateReadyHint => 'Перезапустите игру, чтобы установить';
+
+  @override
+  String get updateRestart => 'ПЕРЕЗАПУСТИТЬ';
+
+  @override
+  String get updateRequiredTitle => 'Нужно обновить игру';
+
+  @override
+  String get updateRequiredMessage =>
+      'Эта версия Cubeway устарела. Обновите игру в Google Play, чтобы играть дальше, — весь прогресс сохранится.';
 }

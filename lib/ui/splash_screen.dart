@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:tiny3d/ui/splash.dart';
 
 import '../game/settings.dart';
+import '../game/time_of_day.dart';
 import '../l10n/l10n.dart';
+import 'menu_sky.dart';
 import 'style.dart';
 
 /// Ключи задач заставки (SplashTask.label в main.dart) — текст подписи
@@ -47,12 +49,13 @@ class CubeSplash extends StatelessWidget {
       kSplashSounds => s.splashSounds,
       final other => other,
     };
+    // Небо этого часа: заставка — тот же фон, что у меню после неё.
+    final sky = DayLook.current().uiSky;
     return Directionality(
       textDirection: TextDirection.ltr,
       child: DefaultTextStyle(
         style: const TextStyle(color: kInk, decoration: TextDecoration.none),
-        child: DecoratedBox(
-          decoration: menuBackground(),
+        child: MenuSky(
           child: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -72,25 +75,16 @@ class CubeSplash extends StatelessWidget {
                           child: child,
                         ),
                 ),
-                const Text(
-                  'CUBEWAY',
-                  style: TextStyle(
-                    fontSize: 42,
-                    fontWeight: FontWeight.w900,
-                    color: kInk,
-                    letterSpacing: 4,
-                    shadows: [Shadow(color: Colors.white54, offset: Offset(0, 2))],
-                  ),
-                ),
+                skyTitle(sky),
                 const SizedBox(height: 30),
                 _Bar(value: progress.value),
                 const SizedBox(height: 10),
                 Text(
                   label == null ? s.splashAlmostReady : '$label…',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: kInk,
+                    color: MenuSky.inkOn(sky),
                   ),
                 ),
               ],

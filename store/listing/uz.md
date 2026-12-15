@@ -31,7 +31,7 @@ OLTITA OLAM
 Musaffo osmon, yalpizli tong, shafaq, g'ira-shira, yulduzli tun va qutb shafag'i: har bir olamning o'z 3D osmoni, kubiklar palitrasi va musiqasi bor. Shakllar kichkina kubikdan yuzlab kubiklardan iborat piramida, halqa va torlargacha o'sib boradi. Yulduzlar keyingi olamga darvoza ochadi, darajalar esa oltinchi olamdan keyin ham davom etadi.
 
 KUNLIK DARAJA
-Har kuni yangi olamda yangi shakl. Har kuni kiring va kunlik seriyani uzmang.
+Har kuni yangi olamda yangi shakl. Har kuni kiring va kunlik seriyani uzmang — xohlasangiz, o'yin kechqurun eslatadi. 20-dekabrdan 10-yanvargacha kunlik daraja bayramona shakllar bilan qishki olamga ko'chadi.
 
 YUTUQLAR VA KOLLEKSIYA
 16 ta yutuq va statistika: nechta daraja o'tilgan, nechta kubik urib chiqarilgan, eng uzun seriya qancha. Yulduzlar skinlarni ochadi — 4 xil kubik, 4 xil strelka va 4 xil uchish effekti. Yulduzlar sarflanmaydi: ochganingiz doim siz bilan qoladi.
@@ -47,7 +47,8 @@ Fazoviy tafakkuringizni o'z sur'atingizda charxlang: bu yerda taymer yo'q va yut
 ## Что нового (1.1.0)
 
 Katta yangilanish!
-• Kunlik daraja: har kuni yangi shakl va kunlik seriya.
+• Kunlik daraja: har kuni yangi shakl, kunlik seriya va uni uzmaslik uchun eslatma.
+• 20-dekabrdan Yangi yil tadbiri: qishki olam, bayramona shakllar va «Qirov» skini.
 • Yutuqlar va statistika.
 • Yulduzlar evaziga skinlar kolleksiyasi: kubiklar, strelkalar va uchish effektlari.
 • Har bir olamning o'z musiqasi.

@@ -15,7 +15,8 @@
 //   • у ночных тем — звёзды и луна (то же место, светит она);
 //   • цвета каждой темы — семья uiTop/uiBottom её главы (chapters.dart).
 //
-// Запуск:  dart run tool/gen_sky.dart   (перегенерация детерминирована)
+// Запуск:  dart run tool/gen_sky.dart   (перегенерация детерминирована;
+//          одна панорама: dart run tool/gen_sky.dart sky_winter.jpg)
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -210,12 +211,42 @@ const List<_SkyTheme> _themes = [
     aurora: true,
     cloudCover: 0.55,
   ),
+  // ── Зимний вечер (новогоднее событие) — синева с розовым светом у горизонта,
+  // редкие звёзды, светлые снежные облака ───────────────────────────────────
+  _SkyTheme(
+    file: 'sky_winter.jpg',
+    stops: [
+      (-1.00, _C(150, 166, 212)),
+      (-0.45, _C(178, 192, 232)),
+      (-0.12, _C(222, 228, 248)),
+      (0.00, _C(248, 236, 246)),
+      (0.10, _C(218, 212, 242)),
+      (0.30, _C(156, 164, 224)),
+      (0.55, _C(104, 120, 198)),
+      (1.00, _C(58, 74, 152)),
+    ],
+    cloudShadow: _C(172, 182, 224),
+    cloudLit: _C(252, 250, 255),
+    cloudWarm: _C(255, 226, 238),
+    seaShadow: _C(178, 192, 230),
+    seaLit: _C(246, 248, 255),
+    haze: _C(242, 236, 250),
+    sunCore: _C(255, 252, 246),
+    sunHalo: _C(255, 226, 234),
+    sunGlow: _C(236, 196, 226),
+    glow: 0.24,
+    stars: 0.0012,
+    cloudCover: 0.85,
+  ),
 ];
 
-void main() {
+/// Без аргументов — все панорамы; иначе только названные файлы:
+///   dart run tool/gen_sky.dart sky_winter.jpg
+void main(List<String> args) {
   final sw = Stopwatch()..start();
   Directory('assets/sky').createSync(recursive: true);
   for (final theme in _themes) {
+    if (args.isNotEmpty && !args.contains(theme.file)) continue;
     final image = img.Image(width: _w, height: _h, numChannels: 3);
     for (var py = 0; py < _h; py++) {
       // Широта: v=0 — зенит (+π/2), v=1 — надир (−π/2).

@@ -5,14 +5,20 @@ import 'package:tiny3d/engine/engine_view.dart';
 
 import '../game/achievements.dart' show Achievement;
 import '../game/cube_visuals.dart' show kCubePalette;
+import '../game/daily.dart';
+import '../game/new_year.dart';
 import '../game/progress.dart';
+import '../game/reminders.dart';
 import '../game/review.dart';
 import '../game/settings.dart';
 import '../game/tap_away_game.dart';
+import '../game/time_of_day.dart';
+import '../game/weather.dart';
 import '../l10n/l10n.dart';
 import 'achievements_screen.dart' show NewAchievementChip;
 import 'dialogs.dart';
 import 'style.dart';
+import 'weather_layer.dart';
 
 /// ============================================================================
 /// ЭКРАН ИГРЫ: 3D-мир + Flutter-интерфейс поверх
@@ -53,9 +59,10 @@ class _GameScreenState extends State<GameScreen> {
     // управления по бокам (в пустых полях), центр фигуры полностью открыт.
     final isLandscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
-    // Тёмные иконки системных панелей поверх светлой сцены (см. style.dart).
+    // Значки системных панелей — под небо этого часа: днём тёмные, в
+    // сумерки и ночью светлые (см. skyUiStyle).
     return AnnotatedRegion(
-      value: kSystemUiStyle,
+      value: skyUiStyle(DayLook.current().uiSky),
       child: Scaffold(
         // Движок рисует кадр на весь экран, HUD — поверх в Stack. (Раньше здесь был
         // Column [Expanded(Stack), BottomBanner]; рекламный баннер убран —
@@ -246,7 +253,9 @@ class _LevelPill extends StatelessWidget {
           fit: BoxFit.scaleDown,
           child: Text(
             game.isDaily
-                ? context.l10n.dailyBadge
+                ? NewYear.isEventDay(game.dailyDay!)
+                    ? context.l10n.dailyBadgeFestive
+                    : context.l10n.dailyBadge
                 : context.l10n.levelBadge(level),
             maxLines: 1,
             softWrap: false,
@@ -696,6 +705,44 @@ class _WinContentState extends State<_WinContent>
                                     ),
                                   ),
                           ),
+                        // Напоминания ещё не выбирали — предложить здесь: игрок
+                        // только что прошёл день, просьба к месту. Кнопка
+                        // спрашивает системное разрешение и исчезает после выбора.
+                        if (widget.game.isDaily && Reminders.supported)
+                          ValueListenableBuilder<bool?>(
+                            valueListenable: Settings.reminders,
+                            builder: (context, on, _) => on != null
+                                ? const SizedBox.shrink()
+                                : Padding(
+                                    padding: const EdgeInsets.only(top: 10),
+                                    child: _PopIn(
+                                      child: GameButton(
+                                        onTap: () => Reminders.setEnabled(true),
+                                        palette: ButtonPalette.white,
+                                        radius: 18,
+                                        depth: 4,
+                                        padding: const EdgeInsets.fromLTRB(14, 8, 16, 8),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(
+                                              Icons.notifications_active_rounded,
+                                              size: 20,
+                                              color: kStreakFlame,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Flexible(
+                                              child: Text(
+                                                context.l10n.remindTomorrow,
+                                                style: const TextStyle(fontSize: 15),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                          ),
                         // Открытые этой победой достижения — тоже асинхронно
                         // (после статистики и звёзд).
                         ValueListenableBuilder<List<Achievement>>(
@@ -1043,6 +1090,34 @@ class _SettingsBody extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
+        ValueListenableBuilder<bool>(
+          valueListenable: Settings.weather,
+          builder: (_, on, _) => _SettingTile(
+            icon: on
+                ? weatherIcon(Weathers.of(Daily.today()))
+                : Icons.cloud_off_rounded,
+            palette: ButtonPalette.blue,
+            title: l10n.weather,
+            value: on,
+            onChanged: Settings.setWeather,
+          ),
+        ),
+        if (Reminders.supported) ...[
+          const SizedBox(height: 10),
+          ValueListenableBuilder<bool?>(
+            valueListenable: Settings.reminders,
+            builder: (_, on, _) => _SettingTile(
+              icon: on == true
+                  ? Icons.notifications_active_rounded
+                  : Icons.notifications_off_rounded,
+              palette: ButtonPalette.orange,
+              title: l10n.reminders,
+              value: on == true,
+              onChanged: Reminders.setEnabled,
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
         const _LanguageTile(),
         const SizedBox(height: 22),
         GameButton(
@@ -1223,6 +1298,7 @@ void _confirmReset(BuildContext sheetCtx, TapAwayGame? game) {
           // экран перечитает prefs посреди удаления ключей (future листа
           // завершается на pop) и покажет смесь старого/нового прогресса.
           await (game?.resetProgress() ?? Progress.reset());
+          Reminders.reschedule(); // уровень дня снова закрыт — звать некуда
           if (!dCtx.mounted || !sheetCtx.mounted) return;
           Navigator.pop(dCtx); // закрыть диалог
           Navigator.pop(sheetCtx); // закрыть шторку настроек

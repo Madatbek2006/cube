@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback, SystemUiOverlayStyle;
 
 import '../game/settings.dart';
+import '../game/time_of_day.dart';
 
 /// ============================================================================
 /// ОБЩИЙ СТИЛЬ ИНТЕРФЕЙСА — палитра, системные панели, мелкие виджеты
@@ -15,12 +16,6 @@ const Color kInk = Color(0xFF1E4E79);
 
 /// Зелёный акцент действий («ИГРАТЬ», «ДАЛЬШЕ»).
 const Color kAccentGreen = Color(0xFF57CE6B);
-
-/// Фоновый градиент неба. Крайние цвета (верх/низ) совпадают с фоном движка в
-/// игре (TapAwayGame: backgroundTop/backgroundBottom) — при их правке синхронно
-/// менять и там, чтобы переход между экранами не «мигал» сменой фона.
-const Color kSkyTop = Color(0xFF4C9BEF); // насыщенный верх
-const Color kSkyBottom = Color(0xFFDDEFFF); // светлый низ
 
 /// Звёзды: заработанная / пустая.
 const Color kStarGold = Color(0xFFFFC93C);
@@ -43,16 +38,31 @@ const SystemUiOverlayStyle kSystemUiStyle = SystemUiOverlayStyle(
   systemNavigationBarContrastEnforced: false,
 );
 
-/// Фон экранов-меню: многоступенчатый вертикальный градиент неба — насыщенный
-/// вверху, мягко светлеющий к низу (богаче простого двухцветного).
-BoxDecoration menuBackground() => const BoxDecoration(
-  gradient: LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: [kSkyTop, Color(0xFF6EB6FF), Color(0xFFB4DBFF), kSkyBottom],
-    stops: [0.0, 0.30, 0.70, 1.0],
-  ),
+/// Системные панели над небом [sky]: на тёмном (сумерки, ночь) значки
+/// светлые, на дневном — тёмные, как [kSystemUiStyle].
+SystemUiOverlayStyle skyUiStyle(UiSky sky) => kSystemUiStyle.copyWith(
+  statusBarIconBrightness: sky.darkTop ? Brightness.light : Brightness.dark,
+  statusBarBrightness: sky.darkTop ? Brightness.dark : Brightness.light,
+  systemNavigationBarIconBrightness: sky.low.computeLuminance() < 0.2
+      ? Brightness.light
+      : Brightness.dark,
 );
+
+/// Фон экранов-меню: градиент неба ЭТОГО часа (lib/game/time_of_day.dart) —
+/// днём голубой, на закате розово-оранжевый, ночью тёмно-синий. Те же цвета,
+/// что у фона игры, — переход между экранами не «мигает». Живой фон со
+/// звёздами и сменой по часам — MenuSky (lib/ui/menu_sky.dart).
+BoxDecoration menuBackground([UiSky? sky]) {
+  final s = sky ?? DayLook.current().uiSky;
+  return BoxDecoration(
+    gradient: LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [s.top, s.mid, s.low],
+      stops: const [0.0, 0.55, 1.0],
+    ),
+  );
+}
 
 /// Белая полупрозрачная «пилюля» — базовый контейнер HUD и меню.
 class Pill extends StatelessWidget {
@@ -449,6 +459,9 @@ class StarsRow extends StatelessWidget {
 
 /// Огонёк серии дней (уровень дня) — тёплый оранжевый, как «горящая» серия.
 const Color kStreakFlame = Color(0xFFFF7A1A);
+
+/// Голубой снежинки — значки новогоднего события.
+const Color kSnowBlue = Color(0xFF4DB6F0);
 
 /// Плашка серии дней подряд: огонёк + [text] («3 дня подряд» на карточке
 /// победы, просто число на кнопке главного экрана). Та же форма, что у плашки

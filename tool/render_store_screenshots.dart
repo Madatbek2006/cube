@@ -208,6 +208,9 @@ void main() {
     // Тихий захват: звук не играет, предзагрузку плееров снимает
     // tiny3d_compat.py (у плееров в тесте нет платформы).
     Sfx.muted = true;
+    // Обычный день (не новогоднее событие): в декабре коллекция показала бы
+    // скин события и подсказку про него — набор должен быть одинаковым всегда.
+    Daily.debugToday = 20776;
     Settings.sound.value = false;
     Settings.haptics.value = false;
     await loadAppFonts();

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'achievements.dart';
 import 'daily.dart';
+import 'new_year.dart';
 import 'skins.dart';
 import 'stats.dart';
 
@@ -51,6 +52,33 @@ class Progress {
     } catch (_) {
       return {};
     }
+  }
+
+  /// Подарок для ручной проверки на устройстве: `flutter build apk
+  /// --dart-define=CUBEWAY_GIFT_LEVEL=91` открывает уровни до 90 на 3★
+  /// (все миры и скины за звёзды) и засчитывает 2 новогодних уровня дня из 3
+  /// (третий откроет «Иней»). Без флага — ноль, ничего не делает; в магазин
+  /// такие сборки не идут.
+  static const int _kGiftLevel = int.fromEnvironment('CUBEWAY_GIFT_LEVEL');
+
+  static Future<void> applyTestGift() async {
+    if (_kGiftLevel <= 1) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if ((prefs.getInt(kLevelKey) ?? 1) >= _kGiftLevel) return;
+      final stars = await starsByLevel();
+      for (var l = 1; l < _kGiftLevel; l++) {
+        stars[l] = 3;
+      }
+      await prefs.setString(
+        kStarsKey,
+        json.encode({for (final e in stars.entries) '${e.key}': e.value}),
+      );
+      await prefs.setInt(kLevelKey, _kGiftLevel);
+      if ((prefs.getInt(NewYear.kSolvedKey) ?? 0) < 2) {
+        await prefs.setInt(NewYear.kSolvedKey, 2);
+      }
+    } catch (_) {}
   }
 
   /// Полный сброс прогресса: уровни, звёзды, сохранённая партия, уровень дня

@@ -195,6 +195,40 @@ const CubeTheme kThemeAurora = CubeTheme(
   ],
 );
 
+/// Зимний мир новогоднего события (lib/game/new_year.dart): только уровень дня
+/// с 20 декабря по 10 января, в главы не входит. Палитра — не «по кругу», а по
+/// РОЛЯМ: праздничные фигуры (LevelGenerator.daily) красят клетки индексами
+/// [kWinterRed] … [kWinterCoal] — ёлка зелёная со стволом, снеговик белый.
+const CubeTheme kThemeWinter = CubeTheme(
+  id: 'winter',
+  skyAsset: 'assets/sky/sky_winter.jpg',
+  uiTop: Color(0xFF5A72C8),
+  uiBottom: Color(0xFFE6E8FA),
+  ambient: 0.54,
+  sun: 0.40,
+  fogColor: Color(0xFFD9DCF2),
+  palette: [
+    Color(0xFFE63B4F), // kWinterRed — игрушки, подарок, шарф, полоски леденца
+    Color(0xFFFF9438), // kWinterTangerine — морковка, мандарины
+    Color(0xFFFFC93C), // kWinterGold — звезда, лента, золотые игрушки
+    Color(0xFF2DB36B), // kWinterPine — хвоя
+    Color(0xFF4DC2F2), // kWinterIce — лёд, снежинка, голубые игрушки
+    Color(0xFFEEF4FB), // kWinterSnow — снег (стрелки на нём — тёмные)
+    Color(0xFF9A6644), // kWinterBark — ствол, руки снеговика
+    Color(0xFF3E4A66), // kWinterCoal — угольки, шляпа
+  ],
+);
+
+/// Индексы ролей в палитре [kThemeWinter].
+const int kWinterRed = 0,
+    kWinterTangerine = 1,
+    kWinterGold = 2,
+    kWinterPine = 3,
+    kWinterIce = 4,
+    kWinterSnow = 5,
+    kWinterBark = 6,
+    kWinterCoal = 7;
+
 /// Главы 1-6. Пороги: честное прохождение даёт минимум 15★ за главу — ворот
 /// следующей чуть не хватает, пара переигровок на 2-3★ закрывает разницу.
 const List<Chapter> kChapters = [

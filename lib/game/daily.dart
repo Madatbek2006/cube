@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'chapters.dart';
+import 'new_year.dart';
 
 /// ============================================================================
 /// УРОВЕНЬ ДНЯ — номер дня, тема, серия дней подряд
@@ -40,6 +41,7 @@ class Daily {
     kStreakKey,
     kBestKey,
     kStarsKey,
+    NewYear.kSolvedKey,
   ];
 
   /// Уровень дня открывается после обучения: первые три уровня — маленькие
@@ -54,14 +56,28 @@ class Daily {
       Duration.millisecondsPerDay;
 
   /// Сегодняшний день по часам устройства.
-  static int today() => dayOf(DateTime.now());
+  static int today() {
+    if (debugToday != null) return debugToday!;
+    if (_kTodayDefine.isNotEmpty) return dayOf(DateTime.parse(_kTodayDefine));
+    return dayOf(DateTime.now());
+  }
+
+  /// Подмена «сегодня» для тестов и съёмки превью (номер дня).
+  static int? debugToday;
+
+  /// Подмена «сегодня» для ручной проверки на устройстве:
+  /// `flutter run --dart-define=CUBEWAY_TODAY=2026-12-25`. Без флага пусто.
+  static const String _kTodayDefine = String.fromEnvironment('CUBEWAY_TODAY');
 
   /// Календарная дата дня [day] (полночь UTC — поля year/month/day ровно те).
   static DateTime dateOf(int day) => DateTime.utc(1970).add(Duration(days: day));
 
   /// Тема дня: миры глав по кругу. Новичок заглядывает в поздние главы —
-  /// уровень дня заодно витрина того, что ждёт дальше.
-  static CubeTheme themeOf(int day) => kChapters[day % kChapters.length].theme;
+  /// уровень дня заодно витрина того, что ждёт дальше. В новогоднее событие —
+  /// зимний мир.
+  static CubeTheme themeOf(int day) => NewYear.isEventDay(day)
+      ? kThemeWinter
+      : kChapters[day % kChapters.length].theme;
 
   /// Состояние на сегодня ([today] — для тестов). Ошибки чтения не критичны:
   /// показываем «не пройден, серии нет».
@@ -109,6 +125,10 @@ class Daily {
         await p.setInt(kStreakKey, streak);
         await p.setInt(kStarsKey, stars);
         await p.setInt(kBestKey, math.max(streak, p.getInt(kBestKey) ?? 0));
+        // Первое прохождение новогоднего дня — в копилку скина события.
+        if (NewYear.isEventDay(day)) {
+          await p.setInt(NewYear.kSolvedKey, (p.getInt(NewYear.kSolvedKey) ?? 0) + 1);
+        }
       }
       // day < last: головоломка старше уже засчитанной — серию не трогаем.
       return _statusFrom(p, now);

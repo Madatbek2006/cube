@@ -1,10 +1,13 @@
-// Генератор фоновой музыки: шесть тихих эмбиент-петель, по одной на мир.
+// Генератор фоновой музыки: семь тихих эмбиент-петель, по одной на мир.
 // Всё синтезируется кодом, как SFX в tool/gen_sfx.dart: никаких скачанных
 // сэмплов и внешних пакетов. Пэды — расстроенные осцилляторы по волновым
-// таблицам, колокольчики — FM, маримба и электропиано — суммы синусов,
-// эхо и реверберация (моно Freeverb) — здесь же.
+// таблицам, колокольчики — FM, маримба, электропиано и челеста — суммы
+// синусов, бубенцы — шум через полосовой фильтр, эхо и реверберация (моно
+// Freeverb) — здесь же.
 //
-// Запуск (из корня проекта): dart run tool/gen_music.dart
+// Запуск (из корня проекта): dart run tool/gen_music.dart [id …]
+// Без аргументов рендерятся все темы, с аргументами — только перечисленные
+// (например, `dart run tool/gen_music.dart winter`), остальные файлы не трогаются.
 // WAV рендерятся в build/music_wav/ (build/ в .gitignore), затем системный
 // afconvert (macOS) кодирует их в AAC: assets/music/<id мира>.m4a.
 // Генерация детерминирована (свой seed у каждой темы): повторный запуск даёт
@@ -37,6 +40,11 @@
 //   aurora «Аврора»        — соль мажор, 62 BPM, 16 тактов. Широкие add9/sus2,
 //                            мерцающий пэд с медленными волнами, нарастающие
 //                            «стеклянные» ноты.
+//   winter «Новогодний вечер» — си-бемоль мажор, 94 BPM, 3/4 (вальс), 32 такта.
+//                            Праздничное событие 20.12–10.01. Сочинённая мелодия
+//                            колокольчиком-челестой, вальсовое «умпа-па» (бас
+//                            pizzicato + двузвучия челесты), тихие бубенцы,
+//                            тёплый пэд, редкие «снежинки» высоко.
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -48,7 +56,7 @@ const int kSampleRate = 44100;
 const double kTargetRmsDb = -20;
 const double kPeakCeilingDb = -4;
 
-/// AAC до 64 кбит/с моно — шесть петель укладываются меньше чем в 3 МБ.
+/// AAC до 64 кбит/с моно — семь петель укладываются меньше чем в 3 МБ.
 const int kAacBitrate = 64000;
 
 /// AAC кодирует кадрами по 1024 сэмпла, а кодер Apple добавляет в начало 2112
@@ -59,10 +67,9 @@ const int kAacPriming = 2112;
 const String kWavDir = 'build/music_wav';
 const String kOutDir = 'assets/music';
 
-void main() {
+/// [args] — id тем, которые нужно отрендерить; пусто — все.
+void main(List<String> args) {
   final clock = Stopwatch()..start();
-  Directory(kWavDir).createSync(recursive: true);
-  Directory(kOutDir).createSync(recursive: true);
 
   final themes = <String, _Song Function()>{
     'day': _day,
@@ -71,10 +78,24 @@ void main() {
     'dusk': _dusk,
     'night': _night,
     'aurora': _aurora,
+    'winter': _winter,
   };
+  final unknown = args.where((id) => !themes.containsKey(id)).toList();
+  if (unknown.isNotEmpty) {
+    stderr.writeln(
+      'Неизвестные темы: ${unknown.join(', ')}. '
+      'Есть: ${themes.keys.join(', ')}.',
+    );
+    exitCode = 64;
+    return;
+  }
+
+  Directory(kWavDir).createSync(recursive: true);
+  Directory(kOutDir).createSync(recursive: true);
 
   var allSeamless = true;
   for (final MapEntry(key: id, value: render) in themes.entries) {
+    if (args.isNotEmpty && !args.contains(id)) continue;
     final song = render();
     final samples = _normalize(song.master);
     final stats = _Stats.of(samples);
@@ -624,6 +645,196 @@ _Song _aurora() {
   );
 }
 
+/// «Новогодний вечер» (праздничное событие 20.12–10.01): си-бемоль мажор,
+/// неторопливый вальс. Мелодия не случайная, а сочинена нотами (и ничего не
+/// цитирует): четыре фразы по 8 тактов — A, A′, B, A″, по аккорду на два
+/// такта. Ведёт колокольчик-челеста с негармоническими обертонами пластинки
+/// глокеншпиля, на сильных долях долгие ноты — двузвучием, как в шкатулке.
+/// Под ней вальсовое «умпа-па»: бас pizzicato на первую долю (через такт —
+/// квинта), мягкие двузвучия челесты на вторую и третью, тихие бубенцы. Внизу
+/// тёплый пэд; в гармонии немного «волшебной» хроматики — E°7, D7, C9 → Cm9
+/// и bVI (Gbmaj7) перед последним оборотом. Изредка высоко падают «снежинки».
+_Song _winter() {
+  final s = _Song(
+    bpm: 94,
+    beatsPerBar: 3,
+    bars: 32,
+    seed: 7007,
+    chords: const [
+      // A
+      _Chord(46, [53, 58, 60, 62]), // Bbadd9
+      _Chord(43, [50, 55, 58, 65]), // Gm7
+      _Chord(48, [51, 55, 58, 62]), // Cm9
+      _Chord(41, [51, 55, 58, 60]), // F9sus4
+      // A′
+      _Chord(50, [53, 57, 58, 62]), // Bbmaj7/D
+      _Chord(51, [55, 58, 62, 65]), // Ebmaj9
+      _Chord(52, [55, 58, 61, 64]), // E°7 — бас ползёт D → Eb → E → F
+      _Chord(41, [53, 57, 60, 63]), // F7
+      // B
+      _Chord(51, [55, 58, 62, 65]), // Ebmaj9
+      _Chord(50, [54, 57, 60, 62]), // D7
+      _Chord(43, [53, 57, 58, 62]), // Gm9
+      _Chord(48, [52, 55, 58, 62]), // C9
+      // A″
+      _Chord(48, [51, 55, 58, 62]), // Cm9
+      _Chord(42, [54, 58, 61, 65]), // Gbmaj7
+      _Chord(41, [53, 58, 60, 62]), // Bbadd9/F
+      _Chord(41, [51, 55, 58, 60]), // F9sus4 → обратно в Bbadd9
+    ],
+  );
+  // Второй такт каждого аккорда бас берёт другой звук (обычно квинту).
+  const altBass = [
+    41, 50, 43, 48, 53, 46, 46, 48, //
+    46, 45, 50, 43, 43, 49, 53, 48, //
+  ];
+  // Двузвучия «па-па» на вторую и третью доли: Bb4 почти везде — общий звук.
+  const pah = [
+    [70, 74], [70, 74], [70, 75], [70, 75], //
+    [69, 74], [67, 74], [67, 73], [69, 75], //
+    [67, 74], [66, 72], [70, 74], [70, 76], //
+    [70, 75], [70, 73], [70, 74], [70, 75], //
+  ];
+
+  _layPad(
+    s,
+    table: _table([1, 0.28, 0.1, 0.04, 0.015]),
+    amp: 0.075,
+    attack: 1.0,
+    release: 1.8,
+    detune: 8,
+    wobble: 0.12,
+  );
+  _layBass(s, amp: 0.02, attack: 0.8, release: 1.6);
+
+  // «Умпа-па»: щипок баса на первую долю, челеста на вторую и третью. Челеста
+  // и бубенцы идут в шину пэда — без эха (оно смазало бы ритм), с реверберацией.
+  const pizz = [
+    [1.0, 1.0, 0.42],
+    [2.0, 0.35, 0.22],
+    [3.0, 0.12, 0.12],
+    [4.0, 0.05, 0.07],
+  ];
+  for (var bar = 0; bar < s.bars; bar++) {
+    final beat = (bar * s.beatsPerBar).toDouble();
+    final c = bar ~/ 2;
+    final root = bar.isEven;
+    final note = root ? s.chords[c].bass : altBass[c];
+    _pluck(
+      s,
+      s.bass,
+      s.sec(beat) + s.jitter(3),
+      _hz(note),
+      root ? 0.08 : 0.062,
+      pizz,
+      attack: 0.007,
+    );
+    for (final (k, vel) in [(1, 1.0), (2, 0.8)]) {
+      for (final m in pah[c]) {
+        _bell(
+          s,
+          s.pad,
+          s.sec(beat + k) + s.jitter(4),
+          _hz(m),
+          0.026 * vel,
+          ratio: 1,
+          index: 0.35,
+          indexDecay: 0.06,
+          decay: 0.55,
+          attack: 0.004,
+        );
+      }
+    }
+  }
+
+  // Бубенцы: на вторую и третью доли, в начале фразы — встряхивание связки, в
+  // её последнем такте — дробь восьмыми с крещендо. От A к B громче, в A″ тише.
+  const level = [0.55, 0.75, 1.0, 0.8];
+  for (var bar = 0; bar < s.bars; bar++) {
+    final beat = (bar * s.beatsPerBar).toDouble();
+    final amp = 0.045 * level[bar ~/ 8];
+    if (bar % 8 == 0) {
+      _jingle(s, s.pad, s.sec(beat) + 0.004, amp * 0.9, hits: 7, spread: 0.09);
+    }
+    if (bar % 8 == 7) {
+      for (var k = 0; k < 6; k++) {
+        final at = s.sec(beat + k / 2) + s.jitter(3);
+        _jingle(s, s.pad, at, amp * (0.3 + 0.65 * k / 5));
+      }
+    } else {
+      _jingle(s, s.pad, s.sec(beat + 1) + s.jitter(3), amp * 0.8);
+      _jingle(s, s.pad, s.sec(beat + 2) + s.jitter(3), amp * 0.6);
+    }
+  }
+
+  // Мелодия. Ноты: высота и длительность в долях, «|» — тактовая черта.
+  final melody = _score(
+    s,
+    // A: нисходящая секвенция «снежинок» и подъём к полукаденции.
+    'D6:2 Eb6:.5 D6:.5 | C6:1 F5:2 | Bb5:2 C6:.5 Bb5:.5 | A5:1 D5:2 | '
+    'G5:1 C6:1 D6:1 | Eb6:2 D6:.5 C6:.5 | F6:2 Eb6:1 | C6:3 | '
+    // A′: то же начало, затем выше — к уменьшённому E°7 и доминанте.
+    'D6:2 Eb6:.5 D6:.5 | A5:1 F5:2 | Bb5:2 D6:.5 F6:.5 | G6:1 F6:2 | '
+    'G6:1 E6:1 Db6:1 | Bb5:3 | A5:1 C6:1 Eb6:1 | F6:3 | '
+    // B: «вздохи» секстой вверх, вершина A6 и спуск.
+    'G5:1 Eb6:2 | D6:1 Bb5:2 | F#5:1 D6:2 | C6:1 A5:2 | '
+    'Bb5:1 D6:1 F6:1 | A6:2 F6:1 | G6:1 E6:2 | D6:2 C6:1 | '
+    // A″: начало ступенью выше, Gbmaj7 и затакт F–Bb–C обратно к D6 петли.
+    'Eb6:2 F6:.5 Eb6:.5 | D6:1 G5:2 | Db6:2 Bb5:.5 Db6:.5 | F6:3 | '
+    'D6:2 C6:1 | Bb5:3 | Eb6:2 C6:1 | F5:1 Bb5:1 C6:1',
+  );
+  // Колокольчик-челеста: основной тон, тихая октава и изгибные моды
+  // пластинки (×2.76, ×5.40, ×8.93) — «стеклянный» звон, быстро гаснущий.
+  const celesta = [
+    [1.0, 1.0, 1.3],
+    [2.0, 0.1, 0.45],
+    [2.756, 0.2, 0.3],
+    [5.404, 0.07, 0.11],
+    [8.933, 0.02, 0.05],
+  ];
+  for (final e in melody) {
+    final at = s.sec(e.beat) + s.jitter();
+    _pluck(s, s.lead, at, _hz(e.midi), 0.085 * e.vel, celesta);
+    // Долгая нота на сильной доле — двузвучием: ближайший звук аккорда на
+    // 3–5 полутонов ниже.
+    if (e.beat % s.beatsPerBar == 0 && e.dur >= 2) {
+      final tones = s.chordAt(e.beat).tones;
+      for (var m = e.midi - 3; m >= e.midi - 5; m--) {
+        if (!tones.contains(m % 12)) continue;
+        _pluck(s, s.lead, at + 0.012, _hz(m), 0.04 * e.vel, celesta);
+        break;
+      }
+    }
+  }
+
+  // Снежинки: редкие высокие ноты на сетке восьмых (в среднем ~12 за петлю)
+  // из звуков аккорда; иногда вторая, ниже, — снежинка «падает».
+  for (var k = 0; k < s.totalBeats * 2; k++) {
+    if (s.rng.nextDouble() >= 0.06) continue;
+    final beat = k / 2;
+    final pool = _pool(s.chordAt(beat).tones.toList(), 94, 103);
+    var i = s.rng.nextInt(pool.length);
+    final vel = 0.5 + 0.5 * s.rng.nextDouble();
+    final count = s.rng.nextDouble() < 0.25 ? 2 : 1;
+    for (var j = 0; j < count; j++) {
+      final at = s.sec(beat + j / 2) + s.jitter();
+      _pluck(s, s.air, at, _hz(pool[i]), 0.03 * vel * (1 - 0.3 * j), celesta);
+      i = math.max(0, i - 1);
+    }
+  }
+  return _mix(
+    s,
+    echoBeats: 1.5, // полтакта — повтор ложится между долями вальса
+    echoFeedback: 0.3,
+    echoWet: 0.2,
+    room: 0.9,
+    damp: 0.3,
+    reverbWet: 0.32,
+    padSend: 0.3,
+    lowpass: 9500,
+  );
+}
+
 // ── Партитура ────────────────────────────────────────────────────────────────
 
 /// Аккорд петли: нота баса, голоса пэда (MIDI) и, если нужно, свой лад для
@@ -820,6 +1031,54 @@ int _nearestIdx(List<int> pool, int target, bool Function(int m) ok) {
     }
   }
   return best >= 0 ? best : _nearestIdx(pool, target, (_) => true);
+}
+
+/// Мелодия, записанная нотами: 'D6:2 Eb6:.5 D6:.5 | C6:1 F5:2 | …' — высота
+/// (буква, b/#, октава; C4 = MIDI 60) и длительность в долях, '-' — пауза,
+/// '|' — тактовая черта. Проверяет, что каждый такт полон и тактов ровно
+/// [_Song.bars]. Громкость: сильная доля 1, остальные доли 0,8, восьмые между
+/// долями 0,65 — с небольшим разбросом.
+List<_Ev> _score(_Song s, String text) {
+  const letters = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11};
+  final note = RegExp(r'^([A-G])([b#]?)(\d)$');
+  final out = <_Ev>[];
+  final bars = text.split('|');
+  if (bars.length != s.bars) {
+    throw StateError('В мелодии ${bars.length} тактов вместо ${s.bars}');
+  }
+  for (var bar = 0; bar < bars.length; bar++) {
+    var beat = 0.0;
+    for (final token in bars[bar].trim().split(RegExp(r'\s+'))) {
+      final [name, len] = token.split(':');
+      final dur = double.parse(len);
+      if (name != '-') {
+        final m = note.firstMatch(name)!;
+        final accidental = switch (m[2]) {
+          'b' => -1,
+          '#' => 1,
+          _ => 0,
+        };
+        final midi = 12 * (int.parse(m[3]!) + 1) + letters[m[1]]! + accidental;
+        final vel = beat == 0
+            ? 1.0
+            : beat == beat.roundToDouble()
+            ? 0.8
+            : 0.65;
+        out.add(
+          _Ev(
+            bar * s.beatsPerBar + beat,
+            midi,
+            vel * (0.94 + 0.06 * s.rng.nextDouble()),
+          )..dur = dur,
+        );
+      }
+      beat += dur;
+    }
+    if (beat != s.beatsPerBar) {
+      throw StateError('Такт ${bar + 1}: $beat долей вместо ${s.beatsPerBar}');
+    }
+  }
+  return out;
 }
 
 double _hz(num midi) => 440 * math.pow(2, (midi - 69) / 12).toDouble();
@@ -1046,6 +1305,57 @@ void _glass(
         0.22 * math.sin(2 * w * t + 0.7) +
         0.08 * math.sin(3 * w * t);
     return v * env * amp / 1.85;
+  });
+}
+
+/// Бубенцы: короткий шорох — белый шум через полосовой фильтр (5–8 кГц) и
+/// три высоких негармонических «звяка» чуть дольше. Связка звенит вразнобой:
+/// [hits] микроударов в пределах [spread] с.
+void _jingle(
+  _Song s,
+  Float64List bus,
+  double start,
+  double amp, {
+  int hits = 3,
+  double spread = 0.03,
+}) {
+  final rng = math.Random(s.rng.nextInt(1 << 30));
+  final at = [
+    for (var h = 0; h < hits; h++) h == 0 ? 0.0 : spread * rng.nextDouble(),
+  ];
+  final level = [
+    for (var h = 0; h < hits; h++) h == 0 ? 1.0 : 0.3 + 0.5 * rng.nextDouble(),
+  ];
+  final ring = [
+    for (var k = 0; k < 3; k++) 2 * math.pi * (3600 + 4200 * rng.nextDouble()),
+  ];
+  // Полосовой биквад (RBJ, пик 0 дБ), добротность ~1,4.
+  final w0 = 2 * math.pi * (5000 + 3000 * rng.nextDouble()) / kSampleRate;
+  final alpha = math.sin(w0) / (2 * 1.4);
+  final a0 = 1 + alpha;
+  final b0 = alpha / a0;
+  final a1 = -2 * math.cos(w0) / a0;
+  final a2 = (1 - alpha) / a0;
+  var x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
+  s.add(bus, start, spread + 0.4, (t) {
+    var rattle = 0.0, tone = 0.0;
+    for (var h = 0; h < hits; h++) {
+      final dt = t - at[h];
+      if (dt < 0) continue;
+      rattle += level[h] * math.exp(-dt / 0.02);
+      tone += level[h] * math.exp(-dt / 0.06);
+    }
+    final x = rng.nextDouble() * 2 - 1;
+    final y = b0 * (x - x2) - a1 * y1 - a2 * y2;
+    x2 = x1;
+    x1 = x;
+    y2 = y1;
+    y1 = y;
+    var bells = 0.0;
+    for (final w in ring) {
+      bells += math.sin(w * t);
+    }
+    return (y * rattle + 0.06 * bells * tone) * amp;
   });
 }
 

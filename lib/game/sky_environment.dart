@@ -32,6 +32,10 @@ class SkyEnvironment {
   static Future<Environment> load(String asset) =>
       _cache[asset] ??= _load(asset);
 
+  /// Убрать панораму [asset] из кэша (кубмапа ~6 МБ): небо по времени суток
+  /// держит в памяти только панорамы текущего часа (lib/game/time_sky.dart).
+  static void evict(String asset) => _cache.remove(asset);
+
   /// Прогрев из main(): небо главы текущего уровня [level]. Ошибки глотает
   /// (без неба играбельно — останется фон-градиент), иначе unawaited-вызов
   /// уронил бы zone unhandled-ошибкой.

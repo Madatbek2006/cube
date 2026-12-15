@@ -120,6 +120,8 @@ void _paintFace(
       _paintNeonBody(canvas, rect, base);
     case CubeStyle.jelly:
       _paintJellyBody(canvas, rect, base);
+    case CubeStyle.frost:
+      _paintFrostBody(canvas, rect, base);
   }
   if (decal == _Decal.none) return;
 
@@ -129,14 +131,26 @@ void _paintFace(
   void layer(Color color, Offset shift, [MaskFilter? blur]) =>
       _drawDecal(canvas, rect.shift(shift), decal, arrow, color, blur);
 
+  // Белый рисунок на почти белом кубике («снег» зимней палитры) не виден —
+  // на таких гранях он тёмный, со светлой «выдавленной» кромкой. Порог выше
+  // самых светлых цветов глав (лимонные ≈ 0.75): их атласы не меняются.
+  final light = base.computeLuminance() > 0.8;
+  if (light && (style == CubeStyle.classic || style == CubeStyle.jelly)) {
+    layer(const Color(0x8CFFFFFF), const Offset(0, 3));
+    layer(const Color(0xE62F4470), Offset.zero);
+    return;
+  }
+
   switch (style) {
     case CubeStyle.classic:
       layer(const Color(0x33000000), const Offset(0, 4));
       layer(const Color(0xF2FFFFFF), Offset.zero);
     case CubeStyle.pastel:
       // Цветной рисунок на светлой матовой грани, «выдавленный» светлой кромкой.
+      // На белом кубике («снег») затемнённый цвет кубика — бледно-серый и
+      // теряется, там рисунок мягкий тёмно-синий.
       layer(const Color(0x8CFFFFFF), const Offset(0, 3));
-      layer(_darken(base, 0.24), Offset.zero);
+      layer(light ? const Color(0xFF4F6489) : _darken(base, 0.24), Offset.zero);
     case CubeStyle.neon:
       // Светящаяся трубка: размытое свечение цвета кубика + яркая сердцевина.
       layer(_lighten(base, 0.1), Offset.zero, const MaskFilter.blur(BlurStyle.normal, 6));
@@ -144,6 +158,10 @@ void _paintFace(
     case CubeStyle.jelly:
       layer(const Color(0x40000000), const Offset(0, 5));
       layer(const Color(0xFAFFFFFF), Offset.zero);
+    case CubeStyle.frost:
+      // Грань светлая, ледяная — рисунок цвета кубика, «вмёрзший» в лёд.
+      layer(const Color(0xB3FFFFFF), const Offset(0, 3));
+      layer(_darken(base, light ? 0.55 : 0.18), Offset.zero);
   }
 }
 
@@ -228,6 +246,27 @@ void _drawDecal(
   Color color,
   MaskFilter? blur,
 ) {
+  // Рисунок из нескольких частей (заливка + обводка, древко + наконечник +
+  // оперение) кладём ОДНИМ слоем: части рисуются непрозрачно, а прозрачность
+  // цвета применяется к слою целиком. Иначе полупрозрачные части на стыках
+  // ложатся друг на друга вдвое плотнее — видны швы и «контур в контуре».
+  canvas.saveLayer(
+    rect.inflate(24),
+    Paint()..color = Color.fromRGBO(0, 0, 0, color.a),
+  );
+  color = color.withValues(alpha: 1);
+  _drawDecalShape(canvas, rect, decal, arrow, color, blur);
+  canvas.restore();
+}
+
+void _drawDecalShape(
+  Canvas canvas,
+  Rect rect,
+  _Decal decal,
+  ArrowStyle arrow,
+  Color color,
+  MaskFilter? blur,
+) {
   final center = rect.center;
   final fill = Paint()
     ..color = color
@@ -269,40 +308,46 @@ void _drawDecal(
             );
           }
         case ArrowStyle.triangle:
-          // Крупный треугольник со скруглёнными углами (заливка + обводка
-          // тем же цветом скругляет вершины).
+          // Треугольник со скруглёнными углами (заливка + обводка тем же
+          // цветом скругляет вершины). Сплошной, поэтому меньше прочих
+          // стрелок — иначе «тяжелее» их; поднят так, чтобы его «центр
+          // тяжести» (он у треугольника ниже середины) не тянул вниз.
           final path = Path()
-            ..moveTo(cx, rect.top + 30)
-            ..lineTo(cx + 34, rect.bottom - 34)
-            ..lineTo(cx - 34, rect.bottom - 34)
+            ..moveTo(cx, rect.top + 35)
+            ..lineTo(cx + 28, rect.top + 85)
+            ..lineTo(cx - 28, rect.top + 85)
             ..close();
           canvas.drawPath(path, fill);
           canvas.drawPath(path, stroke(10));
         case ArrowStyle.feather:
-          // Стрела: тонкое древко, наконечник и оперение на хвосте.
+          // Стрела: наконечник, древко и два пера оперения на хвосте —
+          // скошенные «лопасти» по бокам древка, как у настоящей стрелы.
+          // Толщиной как остальные стрелки, но перья короче наконечника и
+          // отделены от него голым древком — иначе силуэт читается «ёлкой».
+          final t = rect.top;
+          final head = Path()
+            ..moveTo(cx, t + 24)
+            ..lineTo(cx + 24, t + 51)
+            ..lineTo(cx - 24, t + 51)
+            ..close();
+          canvas.drawPath(head, fill);
+          canvas.drawPath(head, stroke(9));
           canvas.drawRRect(
             RRect.fromRectAndRadius(
-              Rect.fromLTRB(cx - 5, rect.top + 46, cx + 5, rect.bottom - 22),
-              const Radius.circular(4),
+              Rect.fromLTRB(cx - 8, t + 47, cx + 8, t + 104),
+              const Radius.circular(8),
             ),
             fill,
           );
-          final head = Path()
-            ..moveTo(cx, rect.top + 22)
-            ..lineTo(cx + 22, rect.top + 54)
-            ..lineTo(cx - 22, rect.top + 54)
-            ..close();
-          canvas.drawPath(head, fill);
-          canvas.drawPath(head, stroke(5));
-          final fletch = stroke(7);
-          for (final dy in const [0.0, 14.0]) {
-            canvas.drawPath(
-              Path()
-                ..moveTo(cx - 16, rect.bottom - 34 + dy)
-                ..lineTo(cx, rect.bottom - 48 + dy)
-                ..lineTo(cx + 16, rect.bottom - 34 + dy),
-              fletch,
-            );
+          for (final side in const [-1.0, 1.0]) {
+            final vane = Path()
+              ..moveTo(cx + side * 7, t + 80)
+              ..lineTo(cx + side * 21, t + 90)
+              ..lineTo(cx + side * 21, t + 104)
+              ..lineTo(cx + side * 7, t + 94)
+              ..close();
+            canvas.drawPath(vane, fill);
+            canvas.drawPath(vane, stroke(6));
           }
       }
     case _Decal.dot:
@@ -432,6 +477,99 @@ void _paintJellyBody(Canvas canvas, Rect rect, Color base) {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3
       ..color = const Color(0x59FFFFFF),
+  );
+}
+
+/// Иней (скин новогоднего события): цвет кубика сквозь лёд — светлая холодная
+/// грань, голубоватая кромка, морозные узоры-«папоротники» из углов и пара
+/// искр.
+void _paintFrostBody(Canvas canvas, Rect rect, Color base) {
+  const s = 128.0;
+  const ice = Color(0xFFDDF1FF);
+  final tint = Color.lerp(base, ice, 0.5)!;
+  canvas.drawRect(
+    rect,
+    Paint()
+      ..shader = ui.Gradient.linear(
+        rect.topCenter,
+        rect.bottomCenter,
+        [_darken(tint, 0.18), _darken(tint, 0.3)],
+      ),
+  );
+  final pillow = RRect.fromRectAndRadius(rect.deflate(6), const Radius.circular(24));
+  canvas.drawRRect(
+    pillow,
+    Paint()
+      ..shader = ui.Gradient.linear(
+        rect.topLeft,
+        rect.bottomRight,
+        [_lighten(tint, 0.62), _lighten(tint, 0.3), tint, _lighten(tint, 0.18)],
+        [0.0, 0.4, 0.75, 1.0],
+      ),
+  );
+  canvas.save();
+  canvas.clipRRect(pillow);
+  // Иней наползает из углов: белый налёт, гуще у кромки.
+  for (final (corner, radius, alpha) in [
+    (rect.topLeft, s * 0.78, 0x99),
+    (rect.bottomRight, s * 0.6, 0x73),
+  ]) {
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          corner,
+          radius,
+          [Color.fromARGB(alpha, 255, 255, 255), const Color(0x00FFFFFF)],
+        ),
+    );
+  }
+  // Морозные «папоротники»: ветка из угла и боковые побеги.
+  final frost = Paint()
+    ..color = const Color(0xE6FFFFFF)
+    ..strokeWidth = 3.6
+    ..strokeCap = StrokeCap.round
+    ..style = PaintingStyle.stroke;
+  void fern(Offset from, double angle, double len) {
+    final dir = Offset.fromDirection(angle, len);
+    canvas.drawLine(from, from + dir, frost);
+    for (var i = 1; i <= 3; i++) {
+      final at = from + dir * (i / 4);
+      final twig = len * (0.42 - i * 0.08);
+      canvas.drawLine(at, at + Offset.fromDirection(angle - 0.75, twig), frost);
+      canvas.drawLine(at, at + Offset.fromDirection(angle + 0.75, twig), frost);
+    }
+  }
+
+  fern(rect.topLeft + const Offset(6, 6), 0.78, s * 0.42);
+  fern(rect.bottomRight - const Offset(6, 6), 0.78 + 3.1416, s * 0.34);
+  canvas.restore();
+  // Искры — четырёхлучевые звёздочки.
+  final spark = Paint()..color = const Color(0xE6FFFFFF);
+  for (final (c, r) in [
+    (rect.topLeft + const Offset(s * 0.78, s * 0.2), 7.0),
+    (rect.topLeft + const Offset(s * 0.2, s * 0.8), 5.0),
+  ]) {
+    canvas.drawPath(
+      Path()
+        ..moveTo(c.dx, c.dy - r)
+        ..lineTo(c.dx + r * 0.22, c.dy - r * 0.22)
+        ..lineTo(c.dx + r, c.dy)
+        ..lineTo(c.dx + r * 0.22, c.dy + r * 0.22)
+        ..lineTo(c.dx, c.dy + r)
+        ..lineTo(c.dx - r * 0.22, c.dy + r * 0.22)
+        ..lineTo(c.dx - r, c.dy)
+        ..lineTo(c.dx - r * 0.22, c.dy - r * 0.22)
+        ..close(),
+      spark,
+    );
+  }
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(rect.deflate(9), const Radius.circular(22)),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.5
+      ..color = const Color(0xD9FFFFFF),
   );
 }
 

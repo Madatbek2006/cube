@@ -309,4 +309,91 @@ class AppLocalizationsUz extends AppLocalizations {
 
   @override
   String get skinShardsConfetti => 'Konfetti';
+
+  @override
+  String get reminders => 'Eslatmalar';
+
+  @override
+  String get weather => 'Ob-havo';
+
+  @override
+  String get remindTomorrow => 'Ertaga eslatish';
+
+  @override
+  String get reminderChannel => 'Kunlik daraja';
+
+  @override
+  String get reminderChannelDescription =>
+      'Yangi kunlik shakl haqida kechki eslatma';
+
+  @override
+  String get reminderTitle => 'Yangi kunlik shakl';
+
+  @override
+  String get reminderBody =>
+      'Bugungi boshqotirma kutmoqda — bir-ikki daqiqa xolos.';
+
+  @override
+  String get reminderTitleFestive => 'Yangi yil kunlik shakli';
+
+  @override
+  String get reminderBodyFestive => 'Archa tagida yangi bayramona boshqotirma!';
+
+  @override
+  String get dailyBadgeFestive => 'YANGI YIL DARAJASI';
+
+  @override
+  String get skinCubeFrost => 'Qirov';
+
+  @override
+  String get collectionFestiveHint =>
+      '«Qirov» — 3 ta yangi yil kunlik darajasi uchun sovg‘a, 10-yanvargacha.';
+
+  @override
+  String reminderStreak(int count) {
+    return '$count kunlik seriya — uzib qo‘ymang!';
+  }
+
+  @override
+  String dailyFestiveDate(DateTime date) {
+    final intl.DateFormat dateDateFormat = intl.DateFormat.MMMMd(localeName);
+    final String dateString = dateDateFormat.format(date);
+
+    return 'Bayram · $dateString';
+  }
+
+  @override
+  String get updateTitle => 'Yangilanish chiqdi';
+
+  @override
+  String get updateMessage =>
+      'Cubeway o‘yinining yangi versiyasi chiqdi. U fonda yuklanadi — o‘ynashda davom etavering.';
+
+  @override
+  String get updateLater => 'KEYINROQ';
+
+  @override
+  String get updateNow => 'YANGILASH';
+
+  @override
+  String get updateDownloading => 'Yangilanish yuklanmoqda…';
+
+  @override
+  String get updateDownloadingHint => 'Bu orada o‘ynayvering';
+
+  @override
+  String get updateReady => 'Yangilanish yuklandi';
+
+  @override
+  String get updateReadyHint => 'O‘rnatish uchun o‘yinni qayta ishga tushiring';
+
+  @override
+  String get updateRestart => 'QAYTA ISHGA TUSHIRISH';
+
+  @override
+  String get updateRequiredTitle => 'O‘yinni yangilash kerak';
+
+  @override
+  String get updateRequiredMessage =>
+      'O‘yinning bu versiyasi eskirgan. Davom etish uchun uni Google Play orqali yangilang — barcha natijalaringiz saqlanib qoladi.';
 }

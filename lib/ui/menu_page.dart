@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'menu_sky.dart';
 import 'style.dart';
 
 /// ============================================================================
@@ -33,8 +34,7 @@ class MenuPage extends StatelessWidget {
     return AnnotatedRegion(
       value: kSystemUiStyle,
       child: Scaffold(
-        body: Container(
-          decoration: menuBackground(),
+        body: MenuSky(
           child: SafeArea(
             child: Column(
               children: [

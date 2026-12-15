@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../game/app_update.dart';
 import '../game/chapters.dart';
 import '../game/daily.dart';
 import '../game/music.dart';
+import '../game/new_year.dart';
 import '../game/progress.dart';
 import '../game/skins.dart';
 import '../l10n/l10n.dart';
@@ -10,7 +12,10 @@ import 'achievements_screen.dart';
 import 'collection_screen.dart';
 import 'game_screen.dart' show GameScreen, showGameSettings;
 import 'level_map_screen.dart';
+import 'menu_sky.dart';
 import 'style.dart';
+import 'update_ui.dart';
+import 'weather_layer.dart';
 
 /// ============================================================================
 /// ГЛАВНЫЙ ЭКРАН (play screen): герой-кубик, «ИГРАТЬ», сводка прогресса
@@ -36,12 +41,37 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// В коллекции открылось что-то, чего игрок ещё не видел (точка на кнопке).
   bool _newSkins = false;
+
+  /// Идёт новогоднее событие (lib/game/new_year.dart): снег, зимняя музыка,
+  /// праздничная кнопка дня.
+  bool _event = false;
   bool _navigating = false; // защита от двойного push при быстрых тапах
+
+  /// Окно «Вышло обновление» уже показывали в этом запуске.
+  bool _updateOffered = false;
 
   @override
   void initState() {
     super.initState();
+    AppUpdates.stage.addListener(_maybeOfferUpdate);
     _load();
+  }
+
+  @override
+  void dispose() {
+    AppUpdates.stage.removeListener(_maybeOfferUpdate);
+    super.dispose();
+  }
+
+  /// Необязательное обновление предлагаем окном — раз за запуск и только
+  /// когда игрок на главном экране (не посреди уровня). Ответ Play приходит
+  /// позже первого кадра — отсюда слушатель; вернулся из игры — [_load].
+  void _maybeOfferUpdate() {
+    if (_updateOffered || !mounted) return;
+    if (AppUpdates.stage.value != UpdateStage.available) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    _updateOffered = true;
+    showUpdateOffer(context);
   }
 
   Future<void> _load() async {
@@ -49,13 +79,20 @@ class _HomeScreenState extends State<HomeScreen> {
     final stars = await Progress.starsByLevel();
     final daily = await Daily.status();
     final seen = await Skins.seenCount();
+    final festive = await Skins.festiveSolved();
     if (!mounted) return;
     setState(() {
       _level = level;
       _totalStars = stars.values.fold(0, (a, b) => a + b);
       _daily = daily;
-      _newSkins = unlockedSkinCount(_totalStars) > seen;
+      _event = NewYear.isEventDay(daily.today);
+      _newSkins = unlockedSkinCount(_totalStars, festiveSolved: festive) > seen;
     });
+    _maybeOfferUpdate();
+    if (_event) {
+      Music.play(kThemeWinter.id); // праздники — зимняя мелодия и в меню
+      return;
+    }
     // Мелодия мира, в котором игрок реально играет: если ворота текущей главы
     // ещё закрыты — предыдущей (то же правило, что у прогрева неба в main).
     final chapter = chapterForLevel(level);
@@ -114,11 +151,12 @@ class _HomeScreenState extends State<HomeScreen> {
     return AnnotatedRegion(
       value: kSystemUiStyle,
       child: Scaffold(
-        body: Container(
-          decoration: menuBackground(),
+        body: MenuSky(
           child: SafeArea(
             child: Stack(
               children: [
+                // Погода по времени года (в новогоднее событие — снег).
+                const Positioned.fill(child: SeasonalWeather()),
                 // Верхняя строка: сумма звёзд слева, настройки справа.
                 Padding(
                   padding: const EdgeInsets.symmetric(
@@ -187,7 +225,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 _PlayButton(level: _level, onTap: _play),
                                 if (_dailyOpen) ...[
                                   const SizedBox(height: 14),
-                                  _DailyButton(status: _daily!, onTap: _openDaily),
+                                  _DailyButton(status: _daily!, festive: _event, onTap: _openDaily),
                                 ],
                               ],
                             ),
@@ -204,10 +242,20 @@ class _HomeScreenState extends State<HomeScreen> {
                             _PlayButton(level: _level, onTap: _play),
                             if (_dailyOpen) ...[
                               const SizedBox(height: 18),
-                              _DailyButton(status: _daily!, onTap: _openDaily),
+                              _DailyButton(status: _daily!, festive: _event, onTap: _openDaily),
                             ],
                           ],
                         ),
+                ),
+                // Обновление качается / скачано: в портрете — внизу, в
+                // ландшафте — сверху между звёздами и кнопками (внизу там
+                // герой и «ИГРАТЬ»). Последним — поверх остального.
+                Positioned(
+                  left: isLandscape ? 120 : 0,
+                  right: isLandscape ? 210 : 0,
+                  top: isLandscape ? 6 : null,
+                  bottom: isLandscape ? null : 14,
+                  child: const Center(child: UpdateBanner()),
                 ),
               ],
             ),
@@ -239,18 +287,7 @@ class _Title extends StatelessWidget {
   const _Title();
 
   @override
-  Widget build(BuildContext context) {
-    return const Text(
-      'CUBEWAY',
-      style: TextStyle(
-        fontSize: 42,
-        fontWeight: FontWeight.w900,
-        color: kInk,
-        letterSpacing: 4,
-        shadows: [Shadow(color: Colors.white54, offset: Offset(0, 2))],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => skyTitle(MenuSky.of(context));
 }
 
 /// Большая зелёная «ИГРАТЬ» — «кнопка-кубик» с номером текущего уровня внутри.
@@ -301,9 +338,16 @@ class _PlayButton extends StatelessWidget {
 /// белая с отметкой — когда пройден (переиграть можно, серию это не растит).
 /// Справа — огонёк серии, если она есть.
 class _DailyButton extends StatelessWidget {
-  const _DailyButton({required this.status, required this.onTap});
+  const _DailyButton({
+    required this.status,
+    required this.festive,
+    required this.onTap,
+  });
 
   final DailyStatus status;
+
+  /// Новогоднее событие: красная кнопка со снежинкой и подписью «Новогодний».
+  final bool festive;
   final VoidCallback onTap;
 
   @override
@@ -313,14 +357,22 @@ class _DailyButton extends StatelessWidget {
     final ink = done ? kInk : Colors.white;
     return GameButton(
       onTap: onTap,
-      palette: done ? ButtonPalette.white : ButtonPalette.orange,
+      palette: done
+          ? ButtonPalette.white
+          : festive
+              ? ButtonPalette.red
+              : ButtonPalette.orange,
       radius: 22,
       padding: const EdgeInsets.fromLTRB(18, 9, 14, 9),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            done ? Icons.event_available_rounded : Icons.calendar_today_rounded,
+            done
+                ? Icons.event_available_rounded
+                : festive
+                    ? Icons.ac_unit_rounded
+                    : Icons.calendar_today_rounded,
             size: 26,
           ),
           const SizedBox(width: 10),
@@ -330,7 +382,11 @@ class _DailyButton extends StatelessWidget {
             children: [
               Text(l10n.dailyBadge, style: const TextStyle(fontSize: 17)),
               Text(
-                done ? l10n.dailyDone : l10n.dailyDate(Daily.dateOf(status.today)),
+                done
+                    ? l10n.dailyDone
+                    : festive
+                        ? l10n.dailyFestiveDate(Daily.dateOf(status.today))
+                        : l10n.dailyDate(Daily.dateOf(status.today)),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w800,

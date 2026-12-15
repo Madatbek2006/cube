@@ -403,5 +403,116 @@
   "skinShardsConfetti": "Конфетти",
   "@skinShardsConfetti": {
     "description": "Эффект вылета: разноцветное конфетти."
+  },
+  "reminders": "Напоминания",
+  "@reminders": {
+    "description": "Переключатель в настройках: вечернее напоминание об уровне дня."
+  },
+  "weather": "Погода",
+  "@weather": {
+    "description": "Переключатель в настройках: снег, дождь, листопад, лепестки или солнце по времени года."
+  },
+  "remindTomorrow": "Напомнить завтра",
+  "@remindTomorrow": {
+    "description": "Кнопка на карточке победы уровня дня: включить напоминания."
+  },
+  "reminderChannel": "Уровень дня",
+  "@reminderChannel": {
+    "description": "Название канала уведомлений в настройках Android."
+  },
+  "reminderChannelDescription": "Вечернее напоминание о новой фигуре дня",
+  "@reminderChannelDescription": {
+    "description": "Описание канала уведомлений в настройках Android."
+  },
+  "reminderTitle": "Новая фигура дня",
+  "@reminderTitle": {
+    "description": "Заголовок уведомления-напоминания."
+  },
+  "reminderBody": "Сегодняшняя головоломка ждёт — пара минут, и готово.",
+  "@reminderBody": {
+    "description": "Текст напоминания, когда серии нет."
+  },
+  "reminderTitleFestive": "Новогодняя фигура дня",
+  "@reminderTitleFestive": {
+    "description": "Заголовок напоминания в дни новогоднего события."
+  },
+  "reminderBodyFestive": "Под ёлкой — новая праздничная головоломка!",
+  "@reminderBodyFestive": {
+    "description": "Текст напоминания в новогоднее событие, когда серии нет."
+  },
+  "dailyBadgeFestive": "НОВОГОДНИЙ УРОВЕНЬ",
+  "@dailyBadgeFestive": {
+    "description": "Плашка уровня в игре в дни новогоднего события."
+  },
+  "skinCubeFrost": "Иней",
+  "@skinCubeFrost": {
+    "description": "Скин кубиков новогоднего события: ледяные грани с морозным узором."
+  },
+  "collectionFestiveHint": "«Иней» — подарок за 3 новогодних уровня дня, до 10 января.",
+  "@collectionFestiveHint": {
+    "description": "Подсказка в коллекции в дни новогоднего события."
+  },
+  "reminderStreak": "{count, plural, one{Серия: {count} день подряд — не прерви её!} few{Серия: {count} дня подряд — не прерви её!} many{Серия: {count} дней подряд — не прерви её!} other{Серия: {count} дня подряд — не прерви её!}}",
+  "@reminderStreak": {
+    "description": "Текст напоминания, пока жива серия уровня дня.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dailyFestiveDate": "Новогодний · {date}",
+  "@dailyFestiveDate": {
+    "description": "Подпись кнопки уровня дня в новогоднее событие: «Новогодний · 25 декабря».",
+    "placeholders": {
+      "date": {
+        "type": "DateTime",
+        "format": "MMMMd"
+      }
+    }
+  },
+  "updateTitle": "Вышло обновление",
+  "@updateTitle": {
+    "description": "Окно необязательного обновления на главном экране."
+  },
+  "updateMessage": "В Google Play новая версия Cubeway. Она загрузится в фоне — играть можно сразу.",
+  "@updateMessage": {
+    "description": "Текст окна необязательного обновления."
+  },
+  "updateLater": "ПОЗЖЕ",
+  "@updateLater": {
+    "description": "Кнопка: отложить необязательное обновление на несколько дней."
+  },
+  "updateNow": "ОБНОВИТЬ",
+  "@updateNow": {
+    "description": "Кнопка: начать обновление."
+  },
+  "updateDownloading": "Загружаем обновление…",
+  "@updateDownloading": {
+    "description": "Плашка на главном экране, пока Google Play качает обновление."
+  },
+  "updateDownloadingHint": "А пока можно играть",
+  "@updateDownloadingHint": {
+    "description": "Подпись под «Загружаем обновление…»."
+  },
+  "updateReady": "Обновление загружено",
+  "@updateReady": {
+    "description": "Плашка на главном экране: обновление скачано."
+  },
+  "updateReadyHint": "Перезапустите игру, чтобы установить",
+  "@updateReadyHint": {
+    "description": "Подпись под «Обновление загружено»."
+  },
+  "updateRestart": "ПЕРЕЗАПУСТИТЬ",
+  "@updateRestart": {
+    "description": "Кнопка: установить скачанное обновление (игра перезапустится)."
+  },
+  "updateRequiredTitle": "Нужно обновить игру",
+  "@updateRequiredTitle": {
+    "description": "Экран обязательного обновления."
+  },
+  "updateRequiredMessage": "Эта версия Cubeway устарела. Обновите игру в Google Play, чтобы играть дальше, — весь прогресс сохранится.",
+  "@updateRequiredMessage": {
+    "description": "Текст экрана обязательного обновления."
   }
 }

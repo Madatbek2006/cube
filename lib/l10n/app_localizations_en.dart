@@ -350,4 +350,98 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get skinShardsConfetti => 'Confetti';
+
+  @override
+  String get reminders => 'Reminders';
+
+  @override
+  String get weather => 'Weather';
+
+  @override
+  String get remindTomorrow => 'Remind me tomorrow';
+
+  @override
+  String get reminderChannel => 'Daily puzzle';
+
+  @override
+  String get reminderChannelDescription =>
+      'An evening reminder about the new daily puzzle';
+
+  @override
+  String get reminderTitle => 'New daily puzzle';
+
+  @override
+  String get reminderBody =>
+      'Today\'s puzzle is waiting — it only takes a couple of minutes.';
+
+  @override
+  String get reminderTitleFestive => 'Holiday daily puzzle';
+
+  @override
+  String get reminderBodyFestive =>
+      'A new holiday puzzle is waiting under the tree!';
+
+  @override
+  String get dailyBadgeFestive => 'HOLIDAY PUZZLE';
+
+  @override
+  String get skinCubeFrost => 'Frost';
+
+  @override
+  String get collectionFestiveHint =>
+      'Frost is a gift for solving 3 holiday daily puzzles, until January 10.';
+
+  @override
+  String reminderStreak(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Your $count-day streak is waiting — don\'t break it!',
+      one: 'Your $count-day streak is waiting — don\'t break it!',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String dailyFestiveDate(DateTime date) {
+    final intl.DateFormat dateDateFormat = intl.DateFormat.MMMMd(localeName);
+    final String dateString = dateDateFormat.format(date);
+
+    return 'Holiday · $dateString';
+  }
+
+  @override
+  String get updateTitle => 'Update available';
+
+  @override
+  String get updateMessage =>
+      'A new version of Cubeway is on Google Play. It downloads in the background — keep playing.';
+
+  @override
+  String get updateLater => 'LATER';
+
+  @override
+  String get updateNow => 'UPDATE';
+
+  @override
+  String get updateDownloading => 'Downloading the update…';
+
+  @override
+  String get updateDownloadingHint => 'You can keep playing';
+
+  @override
+  String get updateReady => 'Update downloaded';
+
+  @override
+  String get updateReadyHint => 'Restart the game to install it';
+
+  @override
+  String get updateRestart => 'RESTART';
+
+  @override
+  String get updateRequiredTitle => 'Update required';
+
+  @override
+  String get updateRequiredMessage =>
+      'This version of Cubeway is out of date. Update the game on Google Play to keep playing — all your progress is kept.';
 }

@@ -1,19 +1,21 @@
-import 'dart:math' as math;
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tiny3d/ui/splash.dart';
 
-import 'game/chapters.dart';
+import 'game/app_update.dart';
 import 'game/music.dart';
 import 'game/progress.dart';
+import 'game/reminders.dart';
 import 'game/settings.dart';
 import 'game/sfx.dart';
 import 'game/skins.dart';
-import 'game/sky_environment.dart';
+import 'game/time_sky.dart';
 import 'l10n/l10n.dart';
 import 'ui/home_screen.dart';
 import 'ui/splash_screen.dart';
+import 'ui/update_ui.dart';
 
 /// ============================================================================
 /// ТОЧКА ВХОДА
@@ -39,10 +41,17 @@ Future<void> main() async {
     tasks: [
       // Звук/вибро/язык из сохранённых настроек (ошибки гасит сам).
       SplashTask(kSplashSettings, () async {
+        await Progress.applyTestGift(); // только с CUBEWAY_GIFT_LEVEL
         await Settings.load();
         await Skins.load(); // выбранные скины коллекции
+        // Напоминания об уровне дня: план на ближайшие вечера (не ждём —
+        // заставку это не держит; разрешение здесь не спрашивается).
+        unawaited(Reminders.init());
+        // Новая версия в Google Play: окно (необязательная) или экран поверх
+        // игры (обязательная) — lib/game/app_update.dart. Не ждём.
+        unawaited(AppUpdates.init());
       }, timeout: const Duration(seconds: 3)),
-      // Небо-360 главы (декод + кубмапа в фоновом изоляте) — в игру фон
+      // Небо-360 часа (декод + кубмапа в фоновом изоляте) — в игру фон
       // приходит готовым. Раньше грелось в фоне, пока игрок в меню.
       SplashTask(kSplashSky, _warmUpSky, weight: 3),
       // Пулы плееров: раньше поднимались на входе в первую партию — первый
@@ -62,18 +71,9 @@ Future<void> main() async {
   // Вернуть — revert коммита «убрать рекламу».
 }
 
-/// Прогреть небо главы, в которую игрок РЕАЛЬНО может войти: если «звёздные
-/// ворота» текущей главы ещё закрыты, играть он будет предыдущую — её тему
-/// и греем. Ошибки внутри гасятся (SkyEnvironment.warmUpFor).
-Future<void> _warmUpSky() async {
-  final level = await Progress.currentLevel();
-  final stars = (await Progress.starsByLevel()).values.fold(0, (a, b) => a + b);
-  final chapter = chapterForLevel(level);
-  final playable = stars < chapter.starsRequired
-      ? math.max(1, chapter.firstLevel - 1)
-      : level;
-  await SkyEnvironment.warmUpFor(playable);
-}
+/// Прогреть небо этого часа (lib/game/time_sky.dart): в игру фон приходит
+/// готовым. Ошибки внутри гасятся.
+Future<void> _warmUpSky() => TimeSky.warmUp();
 
 class CubeTapApp extends StatelessWidget {
   const CubeTapApp({super.key});
@@ -100,6 +100,9 @@ class CubeTapApp extends StatelessWidget {
           useMaterial3: true,
           colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3BB4F6)),
         ),
+        // Обязательное обновление закрывает всю игру, а не один экран.
+        navigatorKey: appNavigatorKey,
+        builder: (context, child) => UpdateGate(child: child!),
         home: home,
       ),
       child: const HomeScreen(),

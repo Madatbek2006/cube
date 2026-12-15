@@ -81,7 +81,9 @@ void main() {
     test('скины открываются по сумме звёзд, базовые — сразу', () {
       expect(unlockedSkinCount(0), 3);
       expect(unlockedSkinCount(10), 4);
-      expect(unlockedSkinCount(10000), kSkins.length);
+      // Скин события звёздами не открывается — только новогодними днями.
+      expect(unlockedSkinCount(10000), kSkins.length - 1);
+      expect(unlockedSkinCount(10000, festiveSolved: 3), kSkins.length);
       for (final c in SkinCategory.values) {
         final first = kSkins.firstWhere((s) => s.category == c);
         expect(first.stars, 0, reason: 'в $c базовый скин бесплатный');

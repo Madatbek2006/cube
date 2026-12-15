@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Значок уведомления берётся по имени из Dart (Reminders) — без этого R8
+     выкинул бы его как «неиспользуемый», и уведомление не показалось бы. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_cube" />

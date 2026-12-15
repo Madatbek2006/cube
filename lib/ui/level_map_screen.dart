@@ -6,7 +6,9 @@ import '../game/chapters.dart';
 import '../game/cube_visuals.dart' show kCubePalette;
 import '../game/progress.dart';
 import 'game_screen.dart';
+import 'menu_sky.dart';
 import 'style.dart';
+import 'weather_layer.dart';
 
 /// ============================================================================
 /// КАРТА УРОВНЕЙ — извилистая «дорожка» с кружками-уровнями
@@ -111,8 +113,7 @@ class _LevelMapScreenState extends State<LevelMapScreen> {
     return AnnotatedRegion(
       value: kSystemUiStyle,
       child: Scaffold(
-        body: Container(
-          decoration: menuBackground(),
+        body: MenuSky(
           child: current == null
               // Кадр до резолва prefs (он мгновенный — спиннер не нужен), но
               // растянуть его надо: shrink схлопнул бы Container в 0×0, и вместо
@@ -210,6 +211,8 @@ class _LevelMapScreenState extends State<LevelMapScreen> {
                         },
                       ),
                     ),
+                    // Погода по времени года — над дорожкой, под шапкой.
+                    const Positioned.fill(child: SeasonalWeather()),
                     // Шапка поверх дорожки: назад + сумма звёзд. Единственное,
                     // что обязано остаться под системными панелями, — поэтому
                     // SafeArea теперь только здесь, а не вокруг всего экрана.

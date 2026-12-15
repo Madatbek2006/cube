@@ -1,7 +1,18 @@
 import 'dart:math' as math;
 
-import 'chapters.dart' show kLevelsPerChapter;
+import 'chapters.dart'
+    show
+        kLevelsPerChapter,
+        kWinterBark,
+        kWinterCoal,
+        kWinterGold,
+        kWinterIce,
+        kWinterPine,
+        kWinterRed,
+        kWinterSnow,
+        kWinterTangerine;
 import 'directions.dart';
+import 'new_year.dart';
 
 /// Позиция кубика в целочисленной сетке уровня.
 typedef GridPos = (int, int, int);
@@ -134,6 +145,15 @@ class LevelGenerator {
   /// Так ежедневная партия — пара минут, а не 300 кубиков «полки» поздних глав.
   static LevelData daily(int day, {required int paletteSize}) {
     final rng = math.Random(0xDA1 + day * 7919);
+    if (NewYear.isEventDay(day)) {
+      // Праздничная фигура красится сама — по ролям палитры зимнего мира.
+      final colored = _festive(day);
+      final dirs = _assignSolvable(colored.keys.toList(), rng);
+      return LevelData(0, [
+        for (final MapEntry(key: cell, value: color) in colored.entries)
+          LevelCube(cell, dirs[cell]!, color % paletteSize),
+      ]);
+    }
     final cells = _dailyShape(day);
     final dirs = _assignSolvable(cells, rng);
     final cubes = [
@@ -144,7 +164,250 @@ class LevelGenerator {
   }
 
   /// Имя семейства формы дня — для тестов и инструментов.
-  static String dailyFamilyOf(int day) => _dailyFamily(day).id;
+  static String dailyFamilyOf(int day) =>
+      NewYear.isEventDay(day) ? festiveOf(day) : _dailyFamily(day).id;
+
+  // ── Новогодние фигуры дня ──────────────────────────────────────────────────
+
+  /// Праздничные фигуры по кругу сезона (20 декабря — первая). Порядок такой,
+  /// что 25 и 31 декабря выпадает ёлка, а 1 января — подарок.
+  static const List<String> kFestiveShapes = [
+    'gift',
+    'snowman',
+    'bauble',
+    'snowflake',
+    'candy',
+    'tree',
+  ];
+
+  /// Праздничная фигура дня [day] (только для дней события).
+  static String festiveOf(int day) =>
+      kFestiveShapes[NewYear.indexInSeason(day) % kFestiveShapes.length];
+
+  /// Клетки праздничной фигуры с цветами (индексы ролей kThemeWinter). Стоят
+  /// «прямо» (y — вверх), лицом к +z: туда смотрит камера в начале партии.
+  /// Повторы одной фигуры за сезон различаются раскраской — от номера дня.
+  static Map<GridPos, int> _festive(int day) => switch (festiveOf(day)) {
+    'gift' => _gift(day),
+    'snowman' => _snowman(),
+    'bauble' => _bauble(day),
+    'snowflake' => _snowflake(),
+    'candy' => _candy(),
+    _ => _tree(day),
+  };
+
+  /// Ёлка-пагода: ствол, три яруса «юбок» (широкий слой + узкий), макушка и
+  /// объёмная золотая звезда. На краях ярусов — игрушки трёх цветов.
+  static Map<GridPos, int> _tree(int salt) {
+    final m = <GridPos, int>{};
+    for (var y = 0; y < 2; y++) {
+      for (final (x, z) in const [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]) {
+        m[(x, y, z)] = kWinterBark;
+      }
+    }
+    const ornaments = [kWinterRed, kWinterGold, kWinterIce];
+    var y = 2;
+    for (final r in const [3.6, 2.6, 2.9, 1.9, 2.1, 1.1]) {
+      final ri = r.ceil();
+      for (var x = -ri; x <= ri; x++) {
+        for (var z = -ri; z <= ri; z++) {
+          final d2 = x * x + z * z;
+          if (d2 > r * r) continue;
+          var color = kWinterPine;
+          if (d2 > (r - 1) * (r - 1)) {
+            final h = _hash(salt, (x + 16) * 1089 + y * 33 + (z + 16)) % 100;
+            if (h < 24) color = ornaments[h % ornaments.length];
+          }
+          m[(x, y, z)] = color;
+        }
+      }
+      y++;
+    }
+    m[(0, y, 0)] = kWinterPine;
+    y++;
+    for (final (x, dy, z) in const [
+      (0, 0, 0), (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0), //
+    ]) {
+      m[(x, y + dy, z)] = kWinterGold;
+    }
+    return m;
+  }
+
+  /// Снеговик: три снежных кома, шарф, шляпа, угольки-глаза, морковка и
+  /// руки-веточки. Лицо и пуговицы — на стороне +z.
+  static Map<GridPos, int> _snowman() {
+    final m = <GridPos, int>{};
+    void ball(int cy, double r) {
+      final ri = r.ceil();
+      final lim = r * r + 0.3;
+      for (var x = -ri; x <= ri; x++) {
+        for (var y = cy - ri; y <= cy + ri; y++) {
+          for (var z = -ri; z <= ri; z++) {
+            final dy = y - cy;
+            if (x * x + dy * dy + z * z <= lim) m[(x, y, z)] = kWinterSnow;
+          }
+        }
+      }
+    }
+
+    ball(0, 2.5);
+    ball(4, 2.0);
+    ball(7, 1.5);
+    // Шарф — нижний слой головы, и хвостик на груди.
+    for (final cell in m.keys.where((c) => c.$2 == 6).toList()) {
+      m[cell] = kWinterRed;
+    }
+    m[(1, 5, 1)] = kWinterRed;
+    // Пуговицы — передние клетки среднего кома.
+    for (final (y, z) in const [(3, 1), (4, 2)]) {
+      m[(0, y, z)] = kWinterCoal;
+    }
+    // Лицо: глаза — угольки по углам, морковка торчит вперёд.
+    m[(-1, 8, 1)] = kWinterCoal;
+    m[(1, 8, 1)] = kWinterCoal;
+    m[(0, 7, 1)] = kWinterTangerine;
+    m[(0, 7, 2)] = kWinterTangerine;
+    // Шляпа: поля, красная лента, тулья.
+    for (var x = -2; x <= 2; x++) {
+      for (var z = -2; z <= 2; z++) {
+        final d2 = x * x + z * z;
+        if (d2 <= 4) m[(x, 9, z)] = kWinterCoal;
+        if (d2 <= 1) {
+          m[(x, 10, z)] = kWinterRed;
+          m[(x, 11, z)] = kWinterCoal;
+        }
+      }
+    }
+    // Руки-веточки лесенкой вверх.
+    for (final s in const [-1, 1]) {
+      for (var i = 0; i < 3; i++) {
+        m[(s * (3 + i), 4 + i, 0)] = kWinterBark;
+      }
+    }
+    return m;
+  }
+
+  /// Подарок: коробка 5×5×5 с лентой крест-накрест и бантом. Сочетание цветов
+  /// коробки и ленты — от дня.
+  static Map<GridPos, int> _gift(int salt) {
+    const looks = [
+      (kWinterRed, kWinterGold),
+      (kWinterSnow, kWinterRed),
+      (kWinterIce, kWinterGold),
+      (kWinterPine, kWinterRed),
+    ];
+    final (box, ribbon) = looks[_hash(salt, 0x61F7) % looks.length];
+    final m = <GridPos, int>{};
+    for (var x = -2; x <= 2; x++) {
+      for (var y = 0; y < 5; y++) {
+        for (var z = -2; z <= 2; z++) {
+          m[(x, y, z)] = x == 0 || z == 0 ? ribbon : box;
+        }
+      }
+    }
+    for (final (x, y, z) in const [
+      (0, 5, 0), (1, 5, 0), (-1, 5, 0), (0, 5, 1), (0, 5, -1), //
+      (1, 6, 0), (-1, 6, 0),
+    ]) {
+      m[(x, y, z)] = ribbon;
+    }
+    return m;
+  }
+
+  /// Ёлочный шар: круглый шар основного цвета с золотым поясом и редкими
+  /// снежными искрами, сверху — колпачок и петелька. Основной цвет — от дня.
+  static Map<GridPos, int> _bauble(int salt) {
+    const mains = [kWinterRed, kWinterIce, kWinterPine];
+    final main = mains[_hash(salt, 0xBA1B) % mains.length];
+    final m = <GridPos, int>{};
+    const r = 3.2, lim = r * r + 0.3;
+    for (var x = -4; x <= 4; x++) {
+      for (var y = -4; y <= 4; y++) {
+        for (var z = -4; z <= 4; z++) {
+          if (x * x + y * y + z * z > lim) continue;
+          final sparkle = _hash(salt, (x + 8) * 289 + (y + 8) * 17 + z + 8) % 100 < 9;
+          m[(x, y, z)] = y == 0
+              ? kWinterGold
+              : sparkle
+                  ? kWinterSnow
+                  : main;
+        }
+      }
+    }
+    for (final (x, y, z) in const [
+      (0, 4, 0), (1, 4, 0), (-1, 4, 0), (0, 4, 1), (0, 4, -1), (0, 5, 0), //
+    ]) {
+      m[(x, y, z)] = kWinterGold;
+    }
+    return m;
+  }
+
+  /// Снежинка: шесть длинных лучей с двумя парами веточек в плоскости XY
+  /// (лицом к камере), в один слой — так силуэт читается чётко. Сердцевина
+  /// золотая, лучи ледяные, кончики веточек снежные.
+  static Map<GridPos, int> _snowflake() {
+    final m = <GridPos, int>{};
+    void ray(double x0, double y0, double angle, double len, int color, {int? tip}) {
+      final dx = math.cos(angle), dy = math.sin(angle);
+      for (var t = 0.0; t <= len + 1e-9; t += 0.2) {
+        final cell = ((x0 + dx * t).round(), (y0 + dy * t).round(), 0);
+        final end = tip != null && t > len - 0.6;
+        if (end) {
+          m[cell] = tip;
+        } else {
+          m.putIfAbsent(cell, () => color);
+        }
+      }
+    }
+
+    for (var k = 0; k < 6; k++) {
+      final a = math.pi / 2 + k * math.pi / 3;
+      for (final (at, len) in const [(3.4, 2.6), (6.0, 1.8)]) {
+        final bx = math.cos(a) * at, by = math.sin(a) * at;
+        ray(bx, by, a + math.pi / 3, len, kWinterIce, tip: kWinterSnow);
+        ray(bx, by, a - math.pi / 3, len, kWinterIce, tip: kWinterSnow);
+      }
+      ray(0, 0, a, 8.2, kWinterIce, tip: kWinterSnow);
+    }
+    for (var x = -1; x <= 1; x++) {
+      for (var y = -1; y <= 1; y++) {
+        m[(x, y, 0)] = kWinterGold;
+      }
+    }
+    return m;
+  }
+
+  /// Леденец-трость: ствол 2×2 и крюк полукольцом, в косую красно-белую
+  /// полоску.
+  static Map<GridPos, int> _candy() {
+    final cells = <(int, int)>{};
+    for (var y = 0; y < 10; y++) {
+      cells.add((0, y));
+      cells.add((1, y));
+    }
+    // Крюк: полуокружность по центру трубки (x = 0.5 → −4.5) над стволом.
+    const cx = -2.0, cy = 9.5, rr = 2.5;
+    for (var t = 0.0; t <= math.pi; t += 0.05) {
+      final px = cx + rr * math.cos(t), py = cy + rr * math.sin(t);
+      for (final ox in const [-0.5, 0.5]) {
+        for (final oy in const [-0.5, 0.5]) {
+          cells.add(((px + ox).floor(), (py + oy).floor()));
+        }
+      }
+    }
+    for (var y = 7; y < 10; y++) {
+      cells.add((-5, y));
+      cells.add((-4, y));
+    }
+    final m = <GridPos, int>{};
+    for (final (x, y) in cells) {
+      final stripe = ((x + y + 64) ~/ 2).isEven ? kWinterRed : kWinterSnow;
+      for (var z = 0; z < 2; z++) {
+        m[(x, y, z)] = stripe;
+      }
+    }
+    return m;
+  }
 
   /// Целевое число кубиков дня по дню недели (0 — понедельник … 6 —
   /// воскресенье): 96 … 180, уровни 6-20 номерной дорожки по массе.

@@ -30,11 +30,15 @@ import 'directions.dart';
 import 'level_generator.dart';
 import 'music.dart';
 import 'progress.dart';
+import 'reminders.dart';
+import 'season_weather.dart';
 import 'settings.dart';
 import 'sfx.dart';
 import 'skins.dart';
-import 'sky_environment.dart';
 import 'stats.dart';
+import 'time_of_day.dart';
+import 'time_sky.dart';
+import 'weather.dart';
 
 /// ============================================================================
 /// TAP AWAY — головоломка «выбей все кубики» поверх движка tiny3d
@@ -49,12 +53,13 @@ import 'stats.dart';
 /// камера — свободная, орбитой вокруг центра кластера (drag уже ловит
 /// PanDetector движка, дельты приходят через [input]).
 class TapAwayGame extends Engine3D {
-  // Тема главы стартового уровня читается прямо в super-вызове: стартовый
-  // фон-градиент обязан быть цветов СВОЕЙ главы, иначе тёмная глава на долю
-  // секунды вспыхивала бы голубым (движок рисует фон до первой сборки сцены).
+  // Небо и свет — по времени суток (lib/game/time_of_day.dart) уже в
+  // super-вызове: стартовый фон-градиент обязан быть цветов ЭТОГО часа, иначе
+  // ночью игра на долю секунды вспыхивала бы голубым (движок рисует фон до
+  // первой сборки сцены).
   TapAwayGame({this.initialLevel = 1})
     : dailyDay = null,
-      super(graphics: _puzzleGraphics(themeForLevel(initialLevel)));
+      super(graphics: _puzzleGraphics(DayLook.current()));
 
   /// Уровень дня [day] (см. lib/game/daily.dart): фигура и тема — от дня, а не
   /// от номера; номер уровня — 0. Прогресс дорожки (уровень, звёзды, её
@@ -63,7 +68,7 @@ class TapAwayGame extends Engine3D {
   TapAwayGame.daily(int day)
     : initialLevel = 0,
       dailyDay = day,
-      super(graphics: _puzzleGraphics(Daily.themeOf(day)));
+      super(graphics: _puzzleGraphics(DayLook.current()));
 
   /// Яркая «конфетная» картинка: мягкий дневной свет, голубое небо-градиент.
   ///
@@ -74,7 +79,7 @@ class TapAwayGame extends Engine3D {
   /// (сцена ~0.3 мс), а на CPU-фолбэке горячий цикл в C держит бюджет с запасом
   /// (замер на эмуляторе API36, 4 ядра: сцена ~4 мс из 16.6 при 1080, 2 потока),
   /// так что 60 FPS держатся на обоих путях.
-  static GraphicsSettings _puzzleGraphics(CubeTheme theme) => GraphicsSettings(
+  static GraphicsSettings _puzzleGraphics(DayLook look) => GraphicsSettings(
     resolutionHeight: 1080,
     filterQuality: FilterQuality.high,
     // Плоское затенение вместо Гуро: грани куба плоские (одна нормаль на все
@@ -85,15 +90,14 @@ class TapAwayGame extends Engine3D {
     fovY: 42 * math.pi / 180,
     near: 0.1,
     far: 400,
-    // Свет и фон — от темы главы стартового уровня (дальше ими рулит
-    // _ensureTheme на лету). Для главы 1 значения совпадают с прежними
-    // (kThemeDay = kSkyTop/kSkyBottom из style.dart) — переход меню↔игра
-    // не «мигает» сменой фона.
-    ambient: theme.ambient,
-    sunWeight: theme.sun,
-    sunDirection: Vector3(-0.45, -1.0, -0.55),
-    backgroundTop: theme.uiTop,
-    backgroundBottom: theme.uiBottom,
+    // Свет и фон — от времени суток (дальше ими рулит _applyLook на лету).
+    // Фон — те же цвета, что у неба меню этого часа: переход меню↔игра не
+    // «мигает» сменой фона.
+    ambient: look.ambientLevel,
+    sunWeight: look.sunLevel,
+    sunDirection: look.sunDirection,
+    backgroundTop: look.uiSky.top,
+    backgroundBottom: look.uiSky.low,
     // Сияние в верхней трети и лёгкая виньетка: фон перестаёт быть плоской
     // «заливкой», взгляд собирается к фигуре. Считается один раз (фон
     // предвычислен), на стоимость кадра не влияет.
@@ -220,6 +224,16 @@ class TapAwayGame extends Engine3D {
   bool _needsRender = true; // вычисляется в _updateGame
   bool _forceRender =
       true; // разовая принудительная перерисовка (старт/уровень)
+
+  // ── Погода времени года ────────────────────────────────────────────────────
+  // Хлопья в самой сцене (lib/game/season_weather.dart): снег, листья,
+  // лепестки, пух — вокруг фигуры, с параллаксом при повороте камеры. У
+  // уровня дня — сезон ЕГО дня. Пока погода включена, кадр живой: хлопья
+  // летят и без касаний.
+  late final SeasonWeather _weather = SeasonWeather(
+    Weathers.of(dailyDay ?? Daily.today()),
+  );
+  bool _weatherShown = false;
 
   /// Радиус описанной сферы кластера — из него каждый кадр считаем дистанцию
   /// орбиты так, чтобы вся фигура влезала по МЕНЬШЕЙ стороне вьюпорта.
@@ -370,54 +384,106 @@ class TapAwayGame extends Engine3D {
     if (identical(t, _appliedTheme)) return;
     // Скины из коллекции читаются при сборке темы: выбор делается в меню, а
     // каждая партия — новый движок, так что атлас всегда в свежем скине.
-    _materials = await buildCubeMaterials(
-      palette: t.palette,
-      style: Skins.cube.value,
-      arrow: Skins.arrow.value,
-    );
+    // Кубики берут только часть тона суток (DayLook.kCubeTint): ночью
+    // фигура синеет вместе с миром, но цвета и стрелки читаются.
+    _materials = [
+      for (final m in await buildCubeMaterials(
+        palette: t.palette,
+        style: Skins.cube.value,
+        arrow: Skins.arrow.value,
+      ))
+        m.copyWith(sceneTintAmount: DayLook.kCubeTint),
+    ];
     _shardMaterials = [for (final c in t.palette) Material.color(c)];
     _appliedTheme = t;
-    // Свет главы: направление у всех тем одно (панорамы рисуют светило там,
-    // куда светит свет сцены), меняются фон и вес солнца.
-    lighting.set(
-      Lighting(
-        ambient: t.ambient,
-        sun: t.sun,
-        sunDirection: graphics.sunDirection?.clone(),
-      ),
-    );
-    // Небо главы грузится асинхронно (декод + кубмапа в изоляте). Пока оно не
-    // готово, над новым светом и туманом висела бы панорама ПРОШЛОЙ главы (и
-    // навсегда, если ассет не загрузится) — ставим дешёвый градиент цветов
-    // темы (грань 64 — копейки), панорама подменит его сама.
-    environment = Environment.gradient(
-      top: t.uiTop,
-      horizon: t.uiBottom,
-      bottom: t.fogColor,
-      faceSize: 64,
-    );
+    // Небо, свет и туман — по времени суток, а не по главе: у миров остаются
+    // палитры кубиков и музыка. Пока панорама часа собирается (декод +
+    // кубмапа в изоляте), фон — дешёвый градиент цветов неба меню этого часа
+    // (грань 64 — копейки), панорама подменит его сама.
+    final look = DayLook.current();
+    _applyLook(look);
+    if (_skyKey == null) {
+      final sky = look.uiSky;
+      environment = Environment.gradient(
+        top: sky.top,
+        horizon: sky.low,
+        bottom: look.fog,
+        faceSize: 64,
+      );
+    }
     _forceRender = true;
     unawaited(_applySky());
   }
 
-  /// Окружение-360 темы (кэш [SkyEnvironment] по ассету, конверсия одна на
-  /// жизнь кэша): небо вращается вместе с орбитой камеры, светило на панораме
-  /// стоит там, куда светит свет сцены. До готовности кубмапы фон — градиент
-  /// цветов темы (см. [_ensureTheme]), подмена глазу почти не заметна.
+  // ── Время суток ────────────────────────────────────────────────────────────
+  // Логика snake (lib/game/time_of_day.dart): раз в секунду — свежий вид по
+  // часам; небо пересобирается, только когда заметно сменилось (смесь шагами
+  // по 2%), и не чаще одной сборки разом.
+  DayLook? _look;
+  String? _skyKey;
+  bool _skyBusy = false;
+  double _lookClock = 0;
+
+  /// Свет и тон сцены — на вид [l]. Туман берёт его цвет каждый кадр.
+  ///
+  /// Цвет света — наполовину к белому от snake: там лунный синий снизу
+  /// красиво красит остров, а здесь кубики — сама головоломка, и ночью их
+  /// грани уходили почти в черноту. Небо и тон часа — как в snake.
+  void _applyLook(DayLook l) {
+    _look = l;
+    Color soft(Color c) => Color.lerp(const Color(0xFFFFFFFF), c, 0.5)!;
+    lighting.set(
+      Lighting(
+        ambient: l.ambientLevel,
+        sun: l.sunLevel,
+        sunDirection: l.sunDirection,
+        ambientSky: soft(l.ambientSky),
+        ambientGround: soft(l.ambientGround),
+        sunColor: soft(l.sunColor),
+        sceneTint: l.tint,
+        sceneShadowTint: l.shadowTint,
+        sceneSaturation: l.saturation,
+      ),
+    );
+  }
+
+  void _tickTimeOfDay(double dt) {
+    _lookClock += dt;
+    if (_lookClock < 1.0) return;
+    _lookClock = 0;
+    final l = DayLook.current();
+    final changed = l.skyKey != _look?.skyKey;
+    _applyLook(l);
+    if (changed) {
+      _forceRender = true; // свет сменился — показать и без касаний
+      unawaited(_applySky());
+    }
+  }
+
+  /// Небо-360 часа (lib/game/time_sky.dart): одна панорама или смесь двух
+  /// соседних. Небо вращается вместе с орбитой камеры, светило на панораме
+  /// стоит там, откуда падает свет. До готовности — градиент (см.
+  /// [_ensureTheme]), подмена глазу почти не заметна.
   Future<void> _applySky() async {
-    final t = _appliedTheme;
-    if (t == null) return;
+    final look = _look;
+    if (look == null || _skyBusy || look.skyKey == _skyKey) return;
+    _skyBusy = true;
+    final key = look.skyKey;
+    var ok = false;
     try {
-      final env = await SkyEnvironment.load(t.skyAsset);
-      // Пока собиралась кубмапа, глава могла смениться — не откатываем небо.
-      if (!identical(t, _appliedTheme)) return;
-      if (!identical(environment, env)) {
+      final env = await TimeSky.forLook(look);
+      if (env != null) {
         environment = env;
+        _skyKey = key;
+        ok = true;
         _forceRender = true; // dirty-рендер: показать небо без ввода игрока
       }
-    } catch (e) {
-      debugPrint('TapAwayGame: небо-360 не загрузилось: $e'); // остаётся градиент
+    } finally {
+      _skyBusy = false;
     }
+    // Пока собиралось, час мог уйти дальше — догнать. После неудачи — нет:
+    // следующая попытка придёт со сменой часа (иначе крутились бы впустую).
+    if (ok && _look?.skyKey != _skyKey) unawaited(_applySky());
   }
 
   /// Построить уровень [n] с нуля (обнуляет прогресс уровня; используется и для
@@ -709,6 +775,7 @@ class TapAwayGame extends Engine3D {
 
   void _updateGame(double dt) {
     _animTime += dt; // часы окна анимаций (см. keepAlive)
+    _tickTimeOfDay(dt);
     // 1) Орбита: во время драга кластер «следует за пальцем», после отпускания
     //    докручивается по инерции с затуханием. cameraMoved помечает кадр
     //    «грязным» для dirty-рендера (см. needsRender).
@@ -790,6 +857,14 @@ class TapAwayGame extends Engine3D {
       if (_ghostT >= _ghostLife) _ghost = null;
     }
 
+    // 2.8) Погода: выключили/включили в настройках посреди партии — один кадр
+    //     перерисовать, чтобы хлопья пропали или появились сразу.
+    final weatherOn = Settings.weather.value;
+    if (weatherOn != _weatherShown) {
+      _weatherShown = weatherOn;
+      _forceRender = true;
+    }
+
     // Сцена «грязная», если двигалась камера/кубики, перезапекались меши,
     // открыто окно анимаций (осколки/призрак/будущие твины — см. keepAlive)
     // или запрошена перерисовка (первый кадр, загрузка уровня). Иначе кадр не
@@ -798,6 +873,7 @@ class TapAwayGame extends Engine3D {
         cubesMoved ||
         meshesChanged ||
         _animTime < _animUntil ||
+        weatherOn ||
         _forceRender;
     _forceRender = false;
 
@@ -814,6 +890,7 @@ class TapAwayGame extends Engine3D {
           if (c.state != CubeState.idle || !_isBuried(c)) c.obj,
         for (final s in _shards) s.obj,
         ?_ghost,
+        if (weatherOn) _weather.object,
       ];
     }
 
@@ -826,10 +903,12 @@ class TapAwayGame extends Engine3D {
     // дистанции орбиты (размер уровня, зум), поэтому перенастраиваем каждый
     // кадр — setFog дешёвый (несколько полей рендерера). Фон (skybox) туман
     // не трогает: вес считается по вершинам геометрии.
+    final fogStart = _orbitDist + _boundRadius * 0.35;
+    final fogEnd = _orbitDist + _boundRadius * 4.0;
     renderer3d.setFog(
-      start: _orbitDist + _boundRadius * 0.35,
-      end: _orbitDist + _boundRadius * 4.0,
-      color: cubeTheme.fogColor,
+      start: fogStart,
+      end: fogEnd,
+      color: _look?.fog ?? cubeTheme.fogColor,
     );
     final cp = math.cos(_orbitPitch), sp = math.sin(_orbitPitch);
     final sy = math.sin(_orbitYaw), cy = math.cos(_orbitYaw);
@@ -849,6 +928,18 @@ class TapAwayGame extends Engine3D {
       final amp = _orbitDist * 0.05 * (_shakeT / _shakeDur);
       camera3d.freeEye.x += (_rng.nextDouble() * 2 - 1) * amp;
       camera3d.freeEye.y += (_rng.nextDouble() * 2 - 1) * amp;
+    }
+
+    // 5) Хлопья погоды — от нового положения камеры (снежинки и пух смотрят
+    //    на неё); коробка вокруг фигуры растёт вместе с дистанцией орбиты.
+    if (weatherOn) {
+      _weather.update(
+        dt,
+        camera3d.freeEye,
+        _orbitDist / SeasonWeather.kBaseDistance,
+        // Чуть за туманом: дальше хлопья уже белёсые от тумана.
+        far: fogStart + (fogEnd - fogStart) * 0.3,
+      );
     }
   }
 
@@ -1288,6 +1379,8 @@ class TapAwayGame extends Engine3D {
       unawaited(
         Daily.complete(dailyDay!, stars.value).then((s) {
           dailyStreak.value = s.streak;
+          // Сегодня пройден: вечернее напоминание снять, завтрашнее — про серию.
+          Reminders.reschedule();
           return recordAndCheck(); // серия уже записана — достижения её видят
         }),
       );

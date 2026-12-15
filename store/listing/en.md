@@ -28,7 +28,7 @@ SIX WORLDS
 Clear sky, mint morning, sunset, dusk, starry night and the northern lights: every world has its own 3D sky, cube palette and music. Shapes grow from a tiny cube to pyramids, rings and tori made of hundreds of cubes. Stars open the gate to the next world, and the levels keep going after the sixth.
 
 DAILY PUZZLE
-A new shape in a new world every day. Come back daily and keep your streak alive.
+A new shape in a new world every day. Come back daily and keep your streak alive — the game can remind you in the evening if you like. From December 20 to January 10, the daily puzzle moves to a winter world with holiday shapes.
 
 ACHIEVEMENTS AND COLLECTION
 16 achievements and stats: levels completed, cubes knocked out, your best streak. Stars unlock skins — 4 cube styles, 4 arrow styles and 4 burst effects. Stars are never spent: everything you unlock stays yours.
@@ -44,7 +44,8 @@ Train your spatial thinking at your own pace: no timer and no way to lose — ju
 ## What's new (1.1.0)
 
 A big update!
-• Daily puzzle: a new shape every day and a streak of days in a row.
+• Daily puzzle: a new shape every day, a streak of days in a row and an optional reminder to keep it going.
+• New Year event from December 20: a winter world, holiday shapes and the Frost skin.
 • Achievements and stats.
 • A skin collection unlocked by stars: cubes, arrows and burst effects.
 • Music for every world.
